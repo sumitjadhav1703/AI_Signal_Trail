@@ -61,8 +61,10 @@ ARTICLE_ID_LENGTH = 12  # hex chars of sha1: short, and a clash among a few hund
 
 # Dedup (tuned on the hand-written stories in tests/test_dedup.py)
 DEDUP_TIME_WINDOW_HOURS = 72  # the same event is reported within a few days
-DEDUP_THRESHOLD = 0.7  # score >= this means "same story"; false merges hide stories, so high
-DEDUP_MAX_CLUSTER_SIZE = 5  # one story rarely has more outlets in one run; caps bad merges
+DEDUP_THRESHOLD = 0.75  # in-run scores: true dups >= 0.84, near-misses <= 0.70 (see review_log)
+# Complete-link + the same-source rule already allow at most one article per source,
+# so this cap is a safety net for when more sources are added.
+DEDUP_MAX_CLUSTER_SIZE = 5
 DEDUP_TITLE_WEIGHT = 0.3  # title word overlap (rapidfuzz token_set_ratio)
 DEDUP_TEXT_WEIGHT = 0.7  # TF-IDF cosine of title + start of text; the two weights sum to 1
 # Outlets word headlines differently, but the body repeats the facts, so text weighs more.
@@ -72,28 +74,34 @@ DEDUP_SUBJECT_BOOST = 0.2  # both titles name the same company ("Helix")
 # Capitalized title words that never name a company (Title Case headlines, templates).
 DEDUP_TITLE_STOP_WORDS = frozenset(
     {
-        "the",
-        "how",
-        "why",
-        "what",
-        "when",
-        "new",
-        "with",
         "and",
+        "billion",
+        "biotech",
+        "exclusive",
+        "fintech",
         "for",
         "from",
-        "startup",
-        "startups",
+        "funding",
+        "hiring",
+        "how",
+        "lands",
+        "led",
+        "million",
+        "new",
         "raise",
         "raises",
+        "round",
         "secures",
-        "funding",
-        "million",
-        "billion",
+        "seed",
         "series",
-        "led",
-        "exclusive",
-        "hiring",
+        "startup",
+        "startups",
+        "the",
+        "valuation",
+        "what",
+        "when",
+        "why",
+        "with",
     }
 )
 DEDUP_TEXT_CHARS = 800  # the lead paragraph names the event; the tail is noise

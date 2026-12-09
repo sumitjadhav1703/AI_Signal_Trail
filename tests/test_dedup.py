@@ -624,3 +624,11 @@ def test_same_story_still_merges_inside_a_realistic_run(
 ) -> None:
     a_cluster = cluster_members_of(cluster_articles(fixture_run_articles + [a, b]), a.id)
     assert b.id in a_cluster
+
+
+def test_chain_a_and_c_stay_apart_inside_a_realistic_run(
+    fixture_run_articles: list[Article],
+) -> None:
+    """Regression: with one TF-IDF fit over a real run, A~C scored 0.702 and A, B, C merged."""
+    result = cluster_articles(fixture_run_articles + [CHAIN_A, CHAIN_B, CHAIN_C])
+    assert CHAIN_C.id not in cluster_members_of(result, CHAIN_A.id)

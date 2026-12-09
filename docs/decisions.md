@@ -31,3 +31,22 @@
 - Smoke prompt without any URL -> model returned `source_urls=[]` -> `.parse()` raised pydantic `ValidationError`
   locally (not an HTTP error). So llm.py must catch `ValidationError` (retry once with the error text) as well as
   `APIStatusError`, and the prompt must list the cluster's URLs explicitly.
+
+## Dedup scores (Phase 1, for README "threshold trade-off")
+Production scores pairs with ONE TF-IDF fit per run, so labelled pairs are scored inside the 40-article offline run:
+
+| pair | want | alone (2-article fit) | in-run |
+|---|---|---|---|
+| Acme $25M, two outlets | merge | 1.000 | 1.000 |
+| Kyutai $110M / €100M, Title vs sentence case | merge | 0.939 | 1.000 |
+| Helix, "a16z" vs "Andreessen Horowitz" | merge | 0.759 | 0.839 |
+| Acme funding vs Acme CFO (near-miss) | apart | 0.557 | 0.598 |
+| chain A (funding) vs C (CFO) | apart | 0.616 | 0.702 |
+| Trame vs Burger Index (same €3.6M template) | apart | 0.631 | 0.639 |
+| Nvidia-backed Lambda vs Nscale | apart | 0.529 | 0.618 |
+| Foo vs Bar seed rounds | apart | 0.564 | 0.537 |
+
+Threshold 0.75 sits between 0.702 and 0.839. Trade-off: higher threshold = fewer wrong merges (two companies
+under one headline = wrong published fact) but more missed duplicates (same story listed twice = cosmetic).
+We prefer missed duplicates. Small hand-made set; Phase 4 sweeps the threshold on user-labelled pairs.
+Today's real fixtures contain no true cross-outlet duplicate (0 merges).

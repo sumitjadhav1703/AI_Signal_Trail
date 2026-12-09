@@ -12,13 +12,13 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - [x] config.py + models.py with tests (79 passed: test_models, test_config; conftest env guard)
 
 ## Phase 1 — Ingestion (MUST)
-- [ ] RSS connector x2, HTML connector x1 (one failing source never kills the run)
-- [ ] clean_text via trafilatura; missing title / date / empty text handled
-- [ ] urls.normalize (utm_*, fbclid, gclid, ref, fragment, port, trailing slash, sorted params)
-- [ ] dedup: exact URL merge + similarity clusters (time window, max cluster size, entity/number boost)
-- [ ] fixtures: true duplicate pair, near-miss (same company, different event), chain case
-- [ ] debug/01_articles.json, debug/02_clusters.json
-- [ ] `cli run --offline --until dedup` prints fetched / merged / cluster counts
+- [x] RSS connector x2, HTML connector x1 (one failing source never kills the run) — test_connectors, test_one_failing_source_does_not_stop_the_others, live fetch 10/10/20
+- [x] clean_text via trafilatura (favor_recall); missing title / date / empty text / unsafe URL handled — test_cleaning
+- [x] urls.normalize — test_urls (break-it: removing utm_ fails 3 tests)
+- [x] dedup: exact URL merge + similarity (time window, same-source rule, complete-link, size cap, entity/amount + title-subject boost) — test_dedup
+- [x] fixtures: duplicates (Acme, Kyutai, Helix), near-misses (CFO, Trame/Burger, Nvidia-backed, Seed), chain case, all also scored in a realistic run
+- [x] debug/01_articles.json, debug/02_clusters.json — test_pipeline_offline
+- [x] `cli run --offline --until dedup` prints fetched / merged / cluster counts
 
 ## Phase 2 — Extraction & grounding (MUST)
 - [ ] llm.py (OpenAI SDK, FakeLLM injectable, JSON cache, usage), prompts.py (PROMPT_VERSION)

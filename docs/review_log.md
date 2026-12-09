@@ -68,3 +68,4 @@ Round-1 fixes confirmed (M1-M6, m1, m2, m8, m11 rerun with reviewer scripts). 27
 | R2-m4 | minor | clean_article stores unstripped URL | FIXED |
 | R2-m5 | minor | truly empty feed reported as fetch error | REJECTED: an empty startup-news feed is suspicious enough to surface |
 | R2-m6 | minor | future-date clamp has no clock tolerance | REJECTED: a few-seconds-fast clock only sets the fallback flag; no wrong ranking |
+| R2-fix-check | major | (main agent, verifying the coder) Coder claimed complete-link keeps chain A/C apart in a real run; reproduced the opposite: inside the 40-article fixture run A~C = 0.702 >= 0.70, so A (funding), B, C (CFO hire) merged into ONE cluster | FIXED: regression test `test_chain_a_and_c_stay_apart_inside_a_realistic_run` (RED first), DEDUP_THRESHOLD 0.70 -> 0.75. In-run: merges >= 0.839, apart <= 0.702 |

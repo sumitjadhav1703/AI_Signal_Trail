@@ -75,7 +75,7 @@ def clean_article(raw: RawArticle, fetched_at: datetime) -> Article | None:
     return Article(
         id=article_id,
         title=title,
-        url=raw.url,
+        url=raw.url.strip(),
         normalized_url=normalized_url,
         published_at=fetched_at if is_fallback else published_at,
         published_at_is_fallback=is_fallback,

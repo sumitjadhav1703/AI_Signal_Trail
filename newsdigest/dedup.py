@@ -78,7 +78,9 @@ def shared_entities(a_text: str, b_text: str) -> set[str]:
 
 def title_subjects(title: str) -> set[str]:
     """Capitalized title words that may name the company ("Helix"), lowercased, minus filler."""
-    words = {word.lower() for word in TITLE_WORD.findall(title)}
+    # "X-backed" / "X-based" name a backer or a place, not the company.
+    unhyphenated = " ".join(token for token in title.split() if "-" not in token)
+    words = {word.lower() for word in TITLE_WORD.findall(unhyphenated)}
     return words - config.DEDUP_TITLE_STOP_WORDS
 
 
