@@ -128,3 +128,19 @@ def test_cli_offline_until_dedup_prints_banner_and_counts(tmp_path: Path) -> Non
     assert "clusters" in result.output.lower()
     assert "merged" in result.output.lower()
     assert (tmp_path / "02_clusters.json").exists()
+
+
+def test_source_with_zero_parsed_items_is_a_fetch_error() -> None:
+    # A bot-challenge HTML page served instead of the RSS feed parses to 0 items.
+    broken = config.SOURCES[0]
+
+    def get_text(url: str) -> str:
+        if url == broken.url:
+            return "<html><body>Checking your browser...</body></html>"
+        return fixture_get_text(url)
+
+    result = ingest(config.SOURCES, get_text, FETCHED_AT)
+
+    assert "0 items" in result.stats.fetch_errors[broken.name]
+    assert broken.name not in result.stats.articles_fetched
+    assert broken.name not in {article.source_name for article in result.articles}

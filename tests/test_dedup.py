@@ -80,14 +80,19 @@ NORDLICHT = make_article(
     "Oslo-based Nordlicht Energy has secured €40 million to build grid-scale battery storage "
     "parks in Norway. The investment comes from Polar Climate Fund and two pension funds.",
     hours_later=3,
+    source_name="Tech.eu",
 )
 
 ALL_STORIES = [ACME_FUNDING_CB, ACME_FUNDING_EU, ACME_CFO, ZETA_SEED, NORDLICHT]
 
 
 def copy_of(article: Article, new_id: str, hours_later: float = 0) -> Article:
-    """Same title and text, new id + URL: a syndicated copy of the story."""
-    return make_article(new_id, article.title, article.clean_text, hours_later)
+    """Same title and text, new id + URL + outlet: a syndicated copy of the story.
+
+    The outlet is named after the id, because one outlet never runs the same story twice
+    (articles from the same source are never similarity-merged).
+    """
+    return make_article(new_id, article.title, article.clean_text, hours_later, source_name=new_id)
 
 
 def memberships(result: DedupResult) -> list[set[str]]:
@@ -354,3 +359,159 @@ def test_output_does_not_depend_on_input_order(seed: int) -> None:
     # Same ids, same members, same order.
     assert [c.cluster_id for c in first.clusters] == [c.cluster_id for c in second.clusters]
     assert memberships(first) == memberships(second)
+
+
+# --- Realistic cross-outlet pairs (wording as the real feeds write it) -------------------
+
+# Crunchbase writes headlines in Title Case and amounts in dollars.
+KYUTAI_CB = make_article(
+    "kyutai-cb",
+    "French AI Lab Kyutai Raises $110M Led By General Catalyst",
+    "Kyutai, a Paris-based AI research lab, has raised $110 million in a funding round led by "
+    "General Catalyst, the company told Crunchbase News. Lightspeed Venture Partners and "
+    "Xavier Niel also participated. The startup, founded in 2023, builds open-source speech "
+    "and language models and plans to use the new capital to hire researchers and expand its "
+    "compute. Funding to European AI startups has surged this year, according to Crunchbase data.",
+    source_name="Crunchbase News",
+)
+# EU-Startups writes sentence case and euros, with the dollar value in brackets.
+KYUTAI_EU = make_article(
+    "kyutai-eu",
+    "Paris-based Kyutai raises €100 million (approx. $110 million) to scale open-source "
+    "voice models",
+    "Paris-based Kyutai, the open-science AI lab backed by Xavier Niel, has secured "
+    "€100 million (approx. $110 million) in new funding. The round was led by General Catalyst "
+    "with participation from Lightspeed. Kyutai develops open speech models such as Moshi and "
+    "will use the funds to grow its research team.",
+    hours_later=6,
+    source_name="EU-Startups",
+)
+# Same event; one outlet writes the investor's full name, the other its nickname "a16z".
+HELIX_CB = make_article(
+    "helix-cb",
+    "Biotech Startup Helix Raises $40M Series B Led By Andreessen Horowitz",
+    "Helix Bio, a San Francisco startup using machine learning to design enzymes, has raised "
+    "a $40 million Series B. Andreessen Horowitz led the round, with Khosla Ventures "
+    "participating. The company has now raised $65 million in total. Chief executive "
+    "Maria Chen said the money will fund clinical work.",
+    source_name="Crunchbase News",
+)
+HELIX_OTHER = make_article(
+    "helix-other",
+    "a16z leads Helix Bio's $40M round to design enzymes with AI",
+    "Enzyme-design startup Helix Bio said Tuesday it closed $40 million in fresh capital in a "
+    "round led by a16z. Existing backer Khosla also joined. The San Francisco company, run by "
+    "CEO Maria Chen, uses AI models to engineer proteins for drug makers.",
+    hours_later=9,
+    source_name="Sifted",
+)
+# EU-Startups template, same amount, two DIFFERENT companies: not the same story.
+TRAME = make_article(
+    "trame",
+    "Trame Labs secures €3.6 million (approx. $4 million) to make AI-powered finance tools",
+    "Paris-based Trame Labs has secured €3.6 million (approx. $4 million) in a Seed round led "
+    "by Frst. The startup builds AI tools that automate month-end closing for finance teams.",
+    source_name="EU-Startups",
+)
+BURGER_INDEX = make_article(
+    "burger-index",
+    "Burger Index secures €3.6 million (approx. $4 million) to unify restaurant data",
+    "Madrid-based Burger Index has secured €3.6 million (approx. $4 million) in a Seed round "
+    "led by Kfund. The startup merges sales and delivery data for restaurant chains.",
+    hours_later=3,
+    source_name="Tech.eu",
+)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"), [(KYUTAI_CB, KYUTAI_EU), (HELIX_CB, HELIX_OTHER)], ids=["kyutai", "helix"]
+)
+def test_realistic_cross_outlet_duplicate_is_one_cluster(a: Article, b: Article) -> None:
+    result = cluster_articles([a, b])
+    assert memberships(result) == [{a.id, b.id}]
+
+
+def test_eu_startups_template_with_different_companies_stays_separate() -> None:
+    result = cluster_articles([TRAME, BURGER_INDEX])
+    assert len(result.clusters) == 2
+
+
+def test_title_case_does_not_lower_similarity(monkeypatch: pytest.MonkeyPatch) -> None:
+    # No entity boost, so a lower title score cannot hide behind the 1.0 cap.
+    monkeypatch.setattr(config, "DEDUP_ENTITY_BOOST", 0.0)
+    text = "the lab will use the money to hire researchers and expand its compute."
+    title_case = make_article("t1", "French AI Lab Kyutai Raises Funding For Voice Models", text)
+    sentence_case = make_article("t2", "French AI lab Kyutai raises funding for voice models", text)
+    assert similarity(title_case, sentence_case) == pytest.approx(
+        similarity(title_case, title_case)
+    )
+
+
+# --- Same source is never similarity-merged ----------------------------------------------
+
+
+def test_same_source_similar_titles_stay_separate() -> None:
+    acme = make_article(
+        "hn-acme", "Acme (YC W25) Is Hiring Founding Engineers", "", source_name="HN Jobs"
+    )
+    bolt = make_article(
+        "hn-bolt",
+        "Bolt (YC W25) Is Hiring Founding Engineers",
+        "",
+        hours_later=2,
+        source_name="HN Jobs",
+    )
+    assert len(cluster_articles([acme, bolt]).clusters) == 2
+
+
+def test_same_source_exact_url_copy_is_still_merged() -> None:
+    url = "https://news.ycombinator.com/item?id=1"
+    first = make_article("hn-1", "Acme Is Hiring", "Acme Is Hiring", url=url, source_name="HN Jobs")
+    second = make_article(
+        "hn-2", "Acme Is Hiring", "Acme Is Hiring", url=url, source_name="HN Jobs"
+    )
+
+    result = cluster_articles([first, second])
+
+    assert result.exact_duplicates_merged == 1
+    assert len(result.clusters) == 1
+
+
+# --- Complete-link: A~B and B~C must not pull A and C together ---------------------------
+
+CHAIN_A = make_article(
+    "chain-a",
+    "Acme Robotics raises $25M Series A led by Foo Ventures",
+    "Acme Robotics raised $25M led by Foo Ventures for warehouse robots in Munich.",
+    source_name="Crunchbase News",
+)
+CHAIN_B = make_article(
+    "chain-b",
+    "Acme Robotics raises $25M Series A and names Jane Doe CFO",
+    "Acme Robotics raised $25M led by Foo Ventures and named Jane Doe CFO of its Munich office.",
+    hours_later=1,
+    source_name="EU-Startups",
+)
+CHAIN_C = make_article(
+    "chain-c",
+    "Acme Robotics names Jane Doe CFO",
+    "Acme Robotics named Jane Doe CFO; she will run the Munich office.",
+    hours_later=2,
+    source_name="Tech.eu",
+)
+
+
+def test_chain_scores_are_what_the_chain_test_assumes() -> None:
+    # Guard: if these change, the chaining test below no longer tests chaining.
+    assert similarity(CHAIN_A, CHAIN_B) >= config.DEDUP_THRESHOLD
+    assert similarity(CHAIN_B, CHAIN_C) >= config.DEDUP_THRESHOLD
+    assert similarity(CHAIN_A, CHAIN_C) < config.DEDUP_THRESHOLD
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_chaining_never_puts_a_and_c_together(seed: int) -> None:
+    articles = [CHAIN_A, CHAIN_B, CHAIN_C]
+    random.Random(seed).shuffle(articles)
+
+    for members in memberships(cluster_articles(articles)):
+        assert not {"chain-a", "chain-c"} <= members

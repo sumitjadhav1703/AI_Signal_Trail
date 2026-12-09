@@ -27,3 +27,31 @@ No blockers. Baseline green (22 passed, ruff/mypy clean).
 | m13 | minor | mypy not on tests/scripts | REJECTED: CLAUDE.md scope is `mypy newsdigest`; time budget |
 | m14 | minor | Source docstring, empty __init__ docstrings | FIXED Source docstring; empty `__init__.py` REJECTED (no code) |
 | m15 | minor | CLAUDE.md missing fetch rules, null-never-guess, spotlight, talent_moves key | FIXED in CLAUDE.md |
+
+## Phase 1 — reviewer round 1 (G3+G4 merged)
+No blockers. Baseline green (244 passed). CLI prints fetched / merged / clusters.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M1 | major | Threshold overfit: realistic cross-outlet duplicates (Kyutai $110M vs €100M, a16z vs Andreessen Horowitz) score 0.52-0.64 < 0.7. Per-pair TF-IDF without stop words; rapidfuzz case-sensitive | FIXED: one TF-IDF fit per run with English stop words, rapidfuzz `default_process`, re-tuned; realistic pairs added as tests |
+| M2 | major | Different HN companies' job posts score 0.83-0.97 -> false merges; cluster URLs would mix companies | FIXED: never similarity-merge articles from the same source |
+| M3 | major | Single-link chaining A~B~C merges A and C; size cap does not help | FIXED: complete-link (every cross pair must pass threshold); chain test added |
+| M4 | major | trafilatura drops `<li>` content (lost "Axiom raised $200M") | FIXED: `favor_recall=True`; test on real fixture item |
+| M5 | major | javascript:/mailto:/data:/relative URLs reach output | FIXED: clean_article drops non-http(s) URLs |
+| M6 | major | Fetch rules (UA, timeout, retry, robots) untested | FIXED: tests with monkeypatched httpx |
+| m1 | minor | HN row without href becomes listing URL, silently exact-merges | FIXED: skip row |
+| m2 | minor | Atom `<updated>` ignored | FIXED: fall back to updated |
+| m3 | minor | Future dates accepted | FIXED: clamp to fetch time + flag |
+| m4 | minor | Feed returning HTML yields 0 items silently | FIXED: recorded in fetch_errors |
+| m5 | minor | clean_article outside per-source try | REJECTED: reviewer could not reach it through the parsers; keeping our own bugs loud |
+| m6 | minor | http/https, www, %2f case not unified | REJECTED: different schemes/hosts can be different resources; spec rules implemented |
+| m7 | minor | cluster-id comment claims cross-run stability | FIXED comment (id is stable only for identical membership) |
+| m8 | minor | nested HN title tags lose space | FIXED: `get_text(" ", strip=True)` |
+| m9 | minor | robots + page back to back on HN | REJECTED: 1 run = 2 requests, low risk |
+| m10 | minor | two near-trivial connector config tests | REJECTED: cheap guards that fixtures map every source |
+| m11 | minor | HN row without age span untested | FIXED: test added |
+| m12 | minor | no offline end-to-end merge | DEFERRED: merge arithmetic covered by dedup unit tests; Phase 4 labelled pairs |
+| m13 | minor | CLI only runs from repo root | REJECTED: documented in README (run from repo root) |
+| m14 | minor | module-level dict/list constants | REJECTED: treated as constants, never mutated by pipeline code |
+| m15 | minor | live decode via response.text | REJECTED: not reproduced; offline encodings parse correctly |
+| — | process | CLAUDE.md dropped HTTP disk cache | Main agent decision under "less code": `--offline` fixtures serve as the dev cache. Reported to user. |

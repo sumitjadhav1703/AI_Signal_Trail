@@ -196,3 +196,44 @@ def test_plain_text_input_logs_no_errors(caplog: pytest.LogCaptureFixture) -> No
         result = clean_text("QuestDB (YC S20) Is Hiring a Core Database Engineer")
     assert result == "QuestDB (YC S20) Is Hiring a Core Database Engineer"
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+# ---------- review fixes ----------
+
+
+def test_clean_text_keeps_list_items_of_real_crunchbase_item() -> None:
+    # This story lists the funded companies in <li> items; trafilatura alone dropped them.
+    feed = (FIXTURES / "crunchbase.xml").read_text(encoding="utf-8")
+    source = Source(name="Crunchbase News", kind="rss", url="https://news.crunchbase.com/feed/")
+    items = parse_feed(feed, source, max_items=100)
+    [story] = [item for item in items if item.title.startswith("The Frontier Is Now Priced")]
+    text = clean_text(story.raw_html)
+    assert "Axiom" in text
+    assert "Goodfire" in text
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)",
+        "mailto:a@b.com",
+        "data:text/html,hi",
+        "/relative/path",
+        "ftp://x.com/a",
+    ],
+)
+def test_unsafe_or_relative_url_returns_none(url: str) -> None:
+    # Only http(s) links with a host may reach the digest as a source link.
+    assert clean_article(raw(url=url), FETCHED_AT) is None
+
+
+@pytest.mark.parametrize("url", ["http://a.com/story", "https://a.com/story"])
+def test_http_and_https_urls_are_kept(url: str) -> None:
+    assert clean_article(raw(url=url), FETCHED_AT) is not None
+
+
+def test_future_date_is_clamped_to_fetch_time_and_flagged() -> None:
+    article = clean_article(raw(published_at=FETCHED_AT + timedelta(days=30)), FETCHED_AT)
+    assert article is not None
+    assert article.published_at == FETCHED_AT
+    assert article.published_at_is_fallback is True

@@ -264,3 +264,56 @@ def test_fetch_source_getter_error_propagates() -> None:
     # The pipeline catches per source; fetch_source itself must not hide the error.
     with pytest.raises(ConnectionError):
         fetch_source(CRUNCHBASE, broken_get_text, max_items=5)
+
+
+# ---------- review fixes: parser edge cases ----------
+
+
+def hn_row(
+    link_html: str, age_html: str = '<span class="age" title="2026-12-08T12:02:17"></span>'
+) -> str:
+    """One HN job: the title row plus the subtext row that holds the posting time."""
+    return (
+        f'<tr class="athing submission"><td class="title"><span class="titleline">{link_html}'
+        f'</span></td></tr><tr><td class="subtext">{age_html}</td></tr>'
+    )
+
+
+def hn_page(*rows: str) -> str:
+    return f"<html><body><table>{''.join(rows)}</table></body></html>"
+
+
+@pytest.mark.parametrize("bad_link", ["<a>No href</a>", '<a href="">Empty href</a>'])
+def test_parse_hn_jobs_skips_row_without_href(bad_link: str) -> None:
+    page = hn_page(hn_row('<a href="https://acme.com/jobs">Acme Is Hiring</a>'), hn_row(bad_link))
+    items = parse_hn_jobs(page, HN_JOBS, max_items=20)
+    assert [item.url for item in items] == ["https://acme.com/jobs"]
+
+
+def test_parse_hn_jobs_nested_tags_keep_a_space() -> None:
+    page = hn_page(hn_row('<a href="https://co.com/jobs">Co<b>hiring</b></a>'))
+    [item] = parse_hn_jobs(page, HN_JOBS, max_items=20)
+    assert item.title == "Co hiring"
+
+
+def test_parse_hn_jobs_row_without_age_has_no_date() -> None:
+    page = hn_page(hn_row('<a href="https://acme.com/jobs">Acme Is Hiring</a>', age_html=""))
+    [item] = parse_hn_jobs(page, HN_JOBS, max_items=20)
+    assert item.published_at is None
+
+
+ATOM_UPDATED_ONLY = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>
+<entry><title>A</title><link href="https://a.com/1"/><id>1</id>
+<updated>2026-12-09T14:00:53+02:00</updated></entry></feed>"""
+RSS_UPDATED_ONLY = rss_feed(
+    "<title>A</title><link>https://a.com/1</link>"
+    '<atom:updated xmlns:atom="http://www.w3.org/2005/Atom">2026-12-09T14:00:53+02:00</atom:updated>'
+)
+
+
+@pytest.mark.parametrize("feed", [ATOM_UPDATED_ONLY, RSS_UPDATED_ONLY], ids=["atom", "rss"])
+def test_parse_feed_uses_updated_when_published_missing(feed: str) -> None:
+    [item] = parse_feed(feed, CRUNCHBASE, max_items=20)
+    assert item.published_at == datetime(2026, 12, 9, 12, 0, 53, tzinfo=UTC)
+    assert item.published_at.utcoffset() is not None
