@@ -1,17 +1,19 @@
-"""Offline end-to-end tests: saved fixtures -> ingest -> dedup -> debug files and CLI banner."""
+"""Offline end-to-end tests: saved fixtures -> ingest -> dedup -> debug files, and the CLI."""
 
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from newsdigest import config
 from newsdigest.cli import app
 from newsdigest.connectors.base import fixture_get_text
+from newsdigest.fake_llm import FakeLLM
 from newsdigest.models import Article, StoryCluster
-from newsdigest.pipeline import ingest, run_until_dedup
+from newsdigest.pipeline import ingest, run_pipeline
 
 FETCHED_AT = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 SOURCE_NAMES = [source.name for source in config.SOURCES]
@@ -71,7 +73,12 @@ def test_ingest_no_sources() -> None:
     assert result.stats.articles_fetched == {}
 
 
-# --- run_until_dedup ------------------------------------------------------------------
+# --- run_pipeline(until="dedup") -------------------------------------------------------
+
+
+def no_answer_llm() -> FakeLLM:
+    """Raises KeyError if called: a dedup-only run must never reach the LLM."""
+    return FakeLLM({}, default=None)
 
 
 def read_json_list(path: Path) -> list[dict]:
@@ -80,8 +87,10 @@ def read_json_list(path: Path) -> list[dict]:
     return data
 
 
-def test_run_until_dedup_writes_debug_files_and_stats(tmp_path: Path) -> None:
-    stats = run_until_dedup(fixture_get_text, tmp_path, FETCHED_AT)
+def test_run_pipeline_until_dedup_writes_debug_files_and_stats(tmp_path: Path) -> None:
+    llm = no_answer_llm()
+    result = run_pipeline(fixture_get_text, llm, tmp_path, FETCHED_AT, until="dedup")
+    stats = result.stats
 
     articles = [
         Article.model_validate(item) for item in read_json_list(tmp_path / "01_articles.json")
@@ -96,17 +105,22 @@ def test_run_until_dedup_writes_debug_files_and_stats(tmp_path: Path) -> None:
     assert len(clusters) == stats.clusters > 0
     # Every cleaned article is either merged away or sits in a cluster.
     assert stats.articles_after_cleaning - stats.duplicates_merged == stats.clusters
+    # Stopped after dedup: no LLM call, no later stage output.
+    assert llm.calls == []
+    assert result.ranked == []
+    assert stats.llm_calls == {}
+    assert not (tmp_path / "03_extracted.json").exists()
 
 
-def test_run_until_dedup_creates_missing_debug_dir(tmp_path: Path) -> None:
+def test_run_pipeline_until_dedup_creates_missing_debug_dir(tmp_path: Path) -> None:
     debug_dir = tmp_path / "debug" / "run1"
-    run_until_dedup(fixture_get_text, debug_dir, FETCHED_AT)
+    run_pipeline(fixture_get_text, no_answer_llm(), debug_dir, FETCHED_AT, until="dedup")
     assert (debug_dir / "02_clusters.json").exists()
 
 
-def test_run_until_dedup_is_repeatable(tmp_path: Path) -> None:
-    run_until_dedup(fixture_get_text, tmp_path / "a", FETCHED_AT)
-    run_until_dedup(fixture_get_text, tmp_path / "b", FETCHED_AT)
+def test_run_pipeline_until_dedup_is_repeatable(tmp_path: Path) -> None:
+    for name in ["a", "b"]:
+        run_pipeline(fixture_get_text, no_answer_llm(), tmp_path / name, FETCHED_AT, until="dedup")
 
     first = (tmp_path / "a" / "02_clusters.json").read_text(encoding="utf-8")
     second = (tmp_path / "b" / "02_clusters.json").read_text(encoding="utf-8")
@@ -128,6 +142,43 @@ def test_cli_offline_until_dedup_prints_banner_and_counts(tmp_path: Path) -> Non
     assert "clusters" in result.output.lower()
     assert "merged" in result.output.lower()
     assert (tmp_path / "02_clusters.json").exists()
+
+
+def test_cli_offline_full_run_prints_counts_and_publishes(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert "OFFLINE / FAKE LLM" in result.output
+    output = result.output.lower()
+    for label in ["extracted", "irrelevant", "needs review", "published", "llm calls", "tokens"]:
+        assert label in output, f"missing {label!r} in:\n{result.output}"
+    # Default --until is "rank": every stage file is written.
+    ranked = read_json_list(tmp_path / "05_ranked.json")
+    # Fails if offline ranks with the wall clock: once the fixtures are > MAX_AGE_DAYS old,
+    # nothing would be published. Offline must use the fixtures' fixed fetch time.
+    assert ranked, "offline demo published nothing"
+    published_line = next(line for line in output.splitlines() if "published" in line)
+    assert str(len(ranked)) in published_line
+
+
+def test_cli_until_ground_stops_before_rank(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app, ["run", "--offline", "--until", "ground", "--debug-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "04_grounded.json").exists()
+    assert not (tmp_path / "05_ranked.json").exists()
+
+
+@pytest.mark.parametrize("bad_until", ["bogus", "", "RANK", "dedupe"])
+def test_cli_unknown_until_is_a_usage_error(tmp_path: Path, bad_until: str) -> None:
+    result = CliRunner().invoke(
+        app, ["run", "--offline", "--until", bad_until, "--debug-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 2, result.output
+    assert not (tmp_path / "01_articles.json").exists()  # rejected before any work
 
 
 def test_source_with_zero_parsed_items_is_a_fetch_error() -> None:
