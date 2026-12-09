@@ -29,6 +29,9 @@ def clean_text(raw_html: str) -> str:
     """Main text of an HTML snippet. Plain text (an HN title) passes through."""
     if not raw_html.strip():
         return ""
+    if "<" not in raw_html:
+        # No tags means plain text (an HN title); trafilatura would log "empty HTML tree".
+        return collapse_whitespace(raw_html)
     # trafilatura drops boilerplate (nav, ads) but returns None on short or odd input.
     text = trafilatura.extract(raw_html)
     if not text:

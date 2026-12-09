@@ -37,7 +37,7 @@ stdlib sqlite3, pytest, ruff, mypy. Any new dependency needs a one-line reason i
 ## Fetching
 - Real User-Agent, httpx timeouts + 1-2 retries (tenacity), check robots.txt (`urllib.robotparser`), `MAX_ARTICLES_PER_SOURCE` cap.
 - One failing source never kills the run. Missing date -> fetch time + flag; missing title / empty text / bad encoding handled.
-- HN has Crawl-delay 30: fetch it once per run, cache raw responses on disk for development.
+- HN has Crawl-delay 30: fetch it once per run. Development uses `--offline` (saved fixtures), so no HTTP disk cache.
 
 ## Code rules
 - Simple, boring, readable. A beginner must be able to explain every line. No metaprogramming, no clever abstractions.

@@ -66,6 +66,31 @@ class StoryCluster(BaseModel):
         return list(dict.fromkeys(article.normalized_url for article in self.articles))
 
 
+class DedupResult(BaseModel):
+    """Story clusters plus how many articles each dedup stage merged away."""
+
+    clusters: list[StoryCluster]
+    exact_duplicates_merged: int
+    similar_merged: int
+
+
+class RunStats(BaseModel):
+    """Run counters. Defaults, because each pipeline stage fills in its own fields."""
+
+    articles_fetched: dict[str, int] = Field(default_factory=dict)  # source name -> count
+    fetch_errors: dict[str, str] = Field(default_factory=dict)  # source name -> error message
+    articles_after_cleaning: int = 0
+    duplicates_merged: int = 0
+    clusters: int = 0
+
+
+class IngestResult(BaseModel):
+    """Cleaned articles from all sources and the stats collected while fetching them."""
+
+    articles: list[Article]
+    stats: RunStats
+
+
 # Exactly what the LLM returns. No defaults, so the JSON schema marks every field required.
 # (A comment, not a docstring: a class docstring would be sent to the LLM inside the schema.)
 class LLMExtraction(BaseModel):
