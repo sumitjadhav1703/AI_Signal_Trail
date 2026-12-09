@@ -1,0 +1,14 @@
+fastapi==0.166.0
+uvicorn==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+httpx==0.29.0
+tenacity==9.2.1
+feedparser==6.0.14
+beautifulsoup4==4.15.0
+lxml==6.2.1
+trafilatura==2.4.0
+scikit-learn==1.10.0
+rapidfuzz==3.14.7
+openai==3.66.0
+typer==0.29.3

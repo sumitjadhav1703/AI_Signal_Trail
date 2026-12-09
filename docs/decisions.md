@@ -1,0 +1,24 @@
+# Decisions log (feeds README)
+
+## LLM provider smoke test (Phase 0, 2026-12-09) — `scripts/smoke_llm.py`
+- `GET /v1/models` works. Chat models available: muse-ember-1.0/1.1, muse-spark-1.1/1.2/1.3, muse-spark-1.2/1.3-contributor, muse-wonder-1.0.
+- WORKS: OpenAI SDK `client.chat.completions.parse(model, messages, response_format=PydanticModel, reasoning_effort="minimal", max_completion_tokens=...)`
+  on both `muse-ember-1.1` and `muse-spark-1.3-contributor`, with a FLAT Pydantic model.
+- FAILS: Pydantic discriminated union -> HTTP 400 `'oneOf' is not permitted.` (Meta strict subset bans oneOf.)
+  -> Decision: ONE flat extraction model (`section` enum + optional fields). Simpler to read too.
+- Usage: `resp.usage.prompt_tokens`, `completion_tokens` (includes reasoning tokens, billed as output),
+  `completion_tokens_details.reasoning_tokens`, `prompt_tokens_details.cached_tokens`.
+- Tiny call: ember 181 in / 123 out (66 reasoning); spark-contributor 181 in / 211 out (154 reasoning).
+- Extractor `muse-ember-1.1` (standard mode, not used for training; free until 2026-12-15).
+  Verifier `muse-spark-1.3-contributor` (different model family; contributor = inputs may train Meta models; only public news text is sent; user approved).
+- Rate limit ember-1.1 and spark contributor: 150 RPM -> keep calls sequential.
+
+## Sources (verified 2026-12-09)
+- Crunchbase News RSS `https://news.crunchbase.com/feed/` — full article in `content:encoded` (~7k chars). robots.txt allows.
+- HN Jobs HTML `https://news.ycombinator.com/jobs` — 30 `tr.athing` rows, `span.age[title]` gives ISO date. robots.txt allows /jobs, Crawl-delay 30 (we fetch it once per run).
+- TechCrunch RSS `https://techcrunch.com/feed/` — summary only (~80 chars), needs article page fetch. robots.txt disallows AI crawlers (GPTBot, ClaudeBot, ...) but allows `*`.
+- EU-Startups RSS `https://www.eu-startups.com/feed/` — full article content (~7k chars), funding-heavy. robots.txt allows all.
+
+## User decisions (2026-12-09)
+- RSS = Crunchbase News + EU-Startups (full text in feed, no page fetching). TechCrunch dropped (summary-only + robots grey zone).
+- One flat extraction model end to end (no union conversion).
