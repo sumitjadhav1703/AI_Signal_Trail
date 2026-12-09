@@ -2,22 +2,25 @@
 WHAT: Merge articles that report the same story into StoryClusters.
 INPUT:  list[Article] — cleaned articles from cleaning.py (via pipeline.py)
 OUTPUT: DedupResult — clusters handed to extraction, plus merge counts for run stats
-WHY:    stage 1 merges exact (normalized) URL copies; stage 2 scores pairs inside a time
-        window by title overlap + TF-IDF + shared names/amounts and links them single-link
-        (union-find), with a max cluster size so chains cannot grow without limit.
+WHY:    stage 1 merges exact (normalized) URL copies; stage 2 scores pairs from different
+        sources inside a time window (title overlap + one TF-IDF fit per run + shared
+        names/amounts/title subject) and groups them complete-link, so A~B~C never chains.
 """
 
 import hashlib
+import logging
 import re
 from datetime import timedelta
 from itertools import combinations
 
-from rapidfuzz import fuzz
+from rapidfuzz import fuzz, utils
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from newsdigest import config
 from newsdigest.models import Article, DedupResult, StoryCluster
+
+logger = logging.getLogger(__name__)
 
 # Two or more capitalized words in a row: "Acme Robotics", "Foo Ventures".
 # Single words are skipped: too often a sentence start or a generic term ("The", "AI", "CEO").
@@ -34,6 +37,8 @@ AMOUNT_UNITS = {
     "bn": 1_000_000_000,
     "billion": 1_000_000_000,
 }
+# One capitalized word of 3+ letters in a title: "Helix", "Kyutai" ("AI" is too short).
+TITLE_WORD = re.compile(r"\b[A-Z]\w{2,}")
 
 
 def text_length_key(article: Article) -> tuple[int, str]:
@@ -71,46 +76,86 @@ def shared_entities(a_text: str, b_text: str) -> set[str]:
     return a_entities & b_entities
 
 
-def tfidf_cosine(a_text: str, b_text: str) -> float:
+def title_subjects(title: str) -> set[str]:
+    """Capitalized title words that may name the company ("Helix"), lowercased, minus filler."""
+    words = {word.lower() for word in TITLE_WORD.findall(title)}
+    return words - config.DEDUP_TITLE_STOP_WORDS
+
+
+def dedup_text(article: Article) -> str:
+    # ". " so the title's last words and the text's first words never form one fake name.
+    return f"{article.title}. {article.clean_text[: config.DEDUP_TEXT_CHARS]}"
+
+
+def text_cosines(articles: list[Article]) -> list[list[float]]:
+    """TF-IDF cosine of every article pair: cosines[i][j] compares articles i and j."""
+    texts = [dedup_text(article) for article in articles]
     try:
-        vectors = TfidfVectorizer().fit_transform([a_text, b_text])
+        # ONE fit over the whole run: a word shared by few articles ("Kyutai") weighs more
+        # than one in many ("funding"); stop words ("the", "has") would only add noise.
+        vectors = TfidfVectorizer(stop_words="english").fit_transform(texts)
     except ValueError:
-        return 0.0  # empty vocabulary (no words of 2+ letters): nothing to compare
-    return float(cosine_similarity(vectors[0], vectors[1])[0][0])
+        # Empty vocabulary (no real words at all): nothing to compare.
+        return [[0.0] * len(articles) for _ in articles]
+    # DATA: sparse matrix (one row per article) -> n x n list of floats
+    return cosine_similarity(vectors).tolist()
+
+
+def pair_score(a: Article, b: Article, text_cosine: float) -> float:
+    """0..1 score that two articles report the same story; text_cosine comes from text_cosines."""
+    # default_process lowercases, so "Raises" and "raises" match.
+    title_score = fuzz.token_set_ratio(a.title, b.title, processor=utils.default_process) / 100
+    score = config.DEDUP_TITLE_WEIGHT * title_score + config.DEDUP_TEXT_WEIGHT * text_cosine
+    # One shared name is weak (same company, other news); several names/amounts mean same event.
+    shared_count = len(shared_entities(dedup_text(a), dedup_text(b)))
+    score += min(shared_count * config.DEDUP_ENTITY_BOOST, config.DEDUP_MAX_ENTITY_BOOST)
+    # Template headlines ("X secures €3.6 million") look alike; the company name tells them apart.
+    if title_subjects(a.title) & title_subjects(b.title):
+        score += config.DEDUP_SUBJECT_BOOST
+    return min(score, 1.0)
 
 
 def similarity(a: Article, b: Article) -> float:
-    """0..1 score that two articles report the same story (symmetric)."""
-    # ". " so the title's last words and the text's first words never form one fake name.
-    a_text = f"{a.title}. {a.clean_text[: config.DEDUP_TEXT_CHARS]}"
-    b_text = f"{b.title}. {b.clean_text[: config.DEDUP_TEXT_CHARS]}"
-    title_score = fuzz.token_set_ratio(a.title, b.title) / 100  # DATA: 0..100 -> 0..1
-    text_score = tfidf_cosine(a_text, b_text)
-    # One shared name is weak (same company, other news); several names/amounts mean same event.
-    shared_count = len(shared_entities(a_text, b_text))
-    boost = min(shared_count * config.DEDUP_ENTITY_BOOST, config.DEDUP_MAX_ENTITY_BOOST)
-    score = config.DEDUP_TITLE_WEIGHT * title_score + config.DEDUP_TEXT_WEIGHT * text_score
-    return min(score + boost, 1.0)
+    """pair_score for two articles on their own (TF-IDF fitted on just these two)."""
+    return pair_score(a, b, text_cosines([a, b])[0][1])
 
 
 def within_time_window(a: Article, b: Article) -> bool:
     return abs(a.published_at - b.published_at) <= timedelta(hours=config.DEDUP_TIME_WINDOW_HOURS)
 
 
-def link_similar(articles: list[Article]) -> list[list[Article]]:
-    """Single-link union-find (quick-find form): each similar pair joins its two groups."""
+def similar_pairs(articles: list[Article]) -> set[frozenset[str]]:
+    """Id pairs that may be the same story: other source, inside the time window, score high."""
+    cosines = text_cosines(articles)
+    pairs: set[frozenset[str]] = set()
+    for i, j in combinations(range(len(articles)), 2):
+        a, b = articles[i], articles[j]
+        # One outlet never runs the same story twice; HN job titles all look alike.
+        if a.source_name == b.source_name or not within_time_window(a, b):
+            continue
+        if pair_score(a, b, cosines[i][j]) >= config.DEDUP_THRESHOLD:
+            pairs.add(frozenset((a.id, b.id)))  # frozenset: {a, b} == {b, a}
+    return pairs
+
+
+def group_articles(articles: list[Article], pairs: set[frozenset[str]]) -> list[list[Article]]:
+    """Complete-link grouping: two groups join only if EVERY cross pair is a similar pair."""
     groups: dict[str, list[Article]] = {article.id: [article] for article in articles}
-    group_of: dict[str, str] = {article.id: article.id for article in articles}
-    # shortcut: pairs are tried in time order, so when the size cap hits the earlier pair
-    # wins, not the strongest; sort pairs by score if real data shows wrong splits.
+    group_of: dict[str, str] = {article.id: article.id for article in articles}  # article -> group
+    # shortcut: pairs are tried in time order, so the earlier pair wins, not the strongest;
+    # sort pairs by score if real data shows wrong splits.
     for a, b in combinations(articles, 2):
         a_group, b_group = group_of[a.id], group_of[b.id]
-        if a_group == b_group or not within_time_window(a, b):
+        if a_group == b_group or frozenset((a.id, b.id)) not in pairs:
+            continue
+        # Complete-link stops chaining: A~B and B~C must not pull A and C together.
+        cross_pairs = [frozenset((x.id, y.id)) for x in groups[a_group] for y in groups[b_group]]
+        if not all(pair in pairs for pair in cross_pairs):
             continue
         if len(groups[a_group]) + len(groups[b_group]) > config.DEDUP_MAX_CLUSTER_SIZE:
+            logger.info("Dedup: size cap refused merging %s into %s's group", b.id, a.id)
             continue
-        if similarity(a, b) < config.DEDUP_THRESHOLD:
-            continue
+        # Move every article of b's group into a's group.
         for article in groups.pop(b_group):
             group_of[article.id] = a_group
             groups[a_group].append(article)
@@ -118,7 +163,7 @@ def link_similar(articles: list[Article]) -> list[list[Article]]:
 
 
 def make_cluster(articles: list[Article]) -> StoryCluster:
-    # Hash of the sorted member ids: the same story gets the same cluster id in every run.
+    # Hash of the sorted member ids: stable across runs only while the membership is identical.
     member_ids = "|".join(sorted(article.id for article in articles))
     cluster_id = hashlib.sha1(member_ids.encode("utf-8")).hexdigest()[: config.CLUSTER_ID_LENGTH]
     primary = max(articles, key=text_length_key)
@@ -134,7 +179,8 @@ def cluster_articles(articles: list[Article]) -> DedupResult:
     # Sorted input makes the pair order, and so the clusters, independent of input order.
     unique.sort(key=lambda article: (article.published_at, article.id))
     # DATA: list[Article] -> list[list[Article]] (groups) -> list[StoryCluster]
-    clusters = [make_cluster(group) for group in link_similar(unique)]
+    pairs = similar_pairs(unique)
+    clusters = [make_cluster(group) for group in group_articles(unique, pairs)]
     clusters.sort(key=lambda cluster: (cluster.articles[0].published_at, cluster.cluster_id))
     return DedupResult(
         clusters=clusters,

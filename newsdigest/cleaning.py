@@ -10,11 +10,12 @@ import hashlib
 import html
 import logging
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 import trafilatura
 from bs4 import BeautifulSoup
 
-from newsdigest.config import ARTICLE_ID_LENGTH, FALLBACK_TITLE_CHARS
+from newsdigest.config import ALLOWED_URL_SCHEMES, ARTICLE_ID_LENGTH, FALLBACK_TITLE_CHARS
 from newsdigest.models import Article, RawArticle
 from newsdigest.urls import normalize_url
 
@@ -33,7 +34,8 @@ def clean_text(raw_html: str) -> str:
         # No tags means plain text (an HN title); trafilatura would log "empty HTML tree".
         return collapse_whitespace(raw_html)
     # trafilatura drops boilerplate (nav, ads) but returns None on short or odd input.
-    text = trafilatura.extract(raw_html)
+    # favor_recall: feed bodies are already article-only; recall keeps <li> funding facts.
+    text = trafilatura.extract(raw_html, favor_recall=True)
     if not text:
         # BeautifulSoup's get_text skips <script> and <style> contents.
         text = BeautifulSoup(raw_html, "lxml").get_text(" ")
@@ -47,7 +49,16 @@ def as_utc(published_at: datetime) -> datetime:
     return published_at.astimezone(UTC)
 
 
+def is_web_url(url: str) -> bool:
+    """Only absolute http(s) links may become source links (no javascript:, mailto:, /path)."""
+    parts = urlsplit(url.strip())
+    return parts.scheme.lower() in ALLOWED_URL_SCHEMES and bool(parts.netloc)
+
+
 def clean_article(raw: RawArticle, fetched_at: datetime) -> Article | None:
+    if not is_web_url(raw.url):
+        logger.info("Skipping article with a non-web URL: %s", raw.url)
+        return None
     title = collapse_whitespace(html.unescape(raw.title))
     text = clean_text(raw.raw_html) or title
     if not text:
@@ -58,13 +69,16 @@ def clean_article(raw: RawArticle, fetched_at: datetime) -> Article | None:
     normalized_url = normalize_url(raw.url)
     # The id comes from the normalized URL, so the same story gets the same id in every run.
     article_id = hashlib.sha1(normalized_url.encode("utf-8")).hexdigest()[:ARTICLE_ID_LENGTH]
+    published_at = fetched_at if raw.published_at is None else as_utc(raw.published_at)
+    # A future date is a feed error (it would rank the story first): use the fetch time too.
+    is_fallback = raw.published_at is None or published_at > fetched_at
     return Article(
         id=article_id,
         title=title,
         url=raw.url,
         normalized_url=normalized_url,
-        published_at=fetched_at if raw.published_at is None else as_utc(raw.published_at),
-        published_at_is_fallback=raw.published_at is None,
+        published_at=fetched_at if is_fallback else published_at,
+        published_at_is_fallback=is_fallback,
         source_name=raw.source_name,
         clean_text=text,
     )

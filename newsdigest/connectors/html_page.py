@@ -32,11 +32,13 @@ def parse_hn_jobs(html: str, source: Source, max_items: int) -> list[RawArticle]
     articles = []
     for row in soup.select("tr.athing"):
         link = row.select_one("span.titleline > a")
-        if link is None:
-            continue
-        title = link.get_text(strip=True)
+        href = str(link.get("href", "")) if link else ""
+        if link is None or not href:
+            continue  # without a link, urljoin would turn the row into the listing URL
+        # " " keeps a space between nested tags: "Co<b>hiring</b>" -> "Co hiring"
+        title = link.get_text(" ", strip=True)
         # DATA: HN-internal posts use relative links ("item?id=1") -> absolute URL
-        url = urljoin(source.url, str(link.get("href", "")))
+        url = urljoin(source.url, href)
         articles.append(
             RawArticle(
                 title=title,

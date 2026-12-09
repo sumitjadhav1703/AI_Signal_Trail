@@ -37,6 +37,11 @@ def ingest(sources: list[Source], get_text: GetText, fetched_at: datetime) -> In
             logger.error("Fetching %s failed: %s", source.name, error)
             stats.fetch_errors[source.name] = str(error)
             continue
+        if not raw_articles:
+            # Usually a bot-check or error page served instead of the feed: make it visible.
+            logger.error("Fetching %s returned 0 items", source.name)
+            stats.fetch_errors[source.name] = "parsed 0 items"
+            continue
         stats.articles_fetched[source.name] = len(raw_articles)
         # DATA: list[RawArticle] -> list[Article]; None means nothing to read, so it is dropped
         cleaned = [clean_article(raw, fetched_at) for raw in raw_articles]

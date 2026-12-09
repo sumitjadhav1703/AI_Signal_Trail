@@ -55,17 +55,47 @@ HTTP_ATTEMPTS = 3  # first try + 2 retries
 HTTP_RETRY_WAIT_SECONDS = 2.0
 
 # Cleaning
+ALLOWED_URL_SCHEMES = frozenset({"http", "https"})  # javascript:, mailto:, data: never reach output
 FALLBACK_TITLE_CHARS = 80  # an untitled article gets the start of its text as title
 ARTICLE_ID_LENGTH = 12  # hex chars of sha1: short, and a clash among a few hundred URLs is unlikely
 
 # Dedup (tuned on the hand-written stories in tests/test_dedup.py)
 DEDUP_TIME_WINDOW_HOURS = 72  # the same event is reported within a few days
 DEDUP_THRESHOLD = 0.7  # score >= this means "same story"; false merges hide stories, so high
-DEDUP_MAX_CLUSTER_SIZE = 5  # stops single-link chaining (A~B, B~C) from growing huge clusters
-DEDUP_TITLE_WEIGHT = 0.5  # title word overlap (rapidfuzz token_set_ratio)
-DEDUP_TEXT_WEIGHT = 0.5  # TF-IDF cosine of title + start of text; the two weights sum to 1
-DEDUP_ENTITY_BOOST = 0.06  # added per name or money amount both articles mention
+DEDUP_MAX_CLUSTER_SIZE = 5  # one story rarely has more outlets in one run; caps bad merges
+DEDUP_TITLE_WEIGHT = 0.3  # title word overlap (rapidfuzz token_set_ratio)
+DEDUP_TEXT_WEIGHT = 0.7  # TF-IDF cosine of title + start of text; the two weights sum to 1
+# Outlets word headlines differently, but the body repeats the facts, so text weighs more.
+DEDUP_ENTITY_BOOST = 0.1  # added per name or money amount both articles mention
 DEDUP_MAX_ENTITY_BOOST = 0.3  # cap, so shared names alone never decide a merge
+DEDUP_SUBJECT_BOOST = 0.2  # both titles name the same company ("Helix")
+# Capitalized title words that never name a company (Title Case headlines, templates).
+DEDUP_TITLE_STOP_WORDS = frozenset(
+    {
+        "the",
+        "how",
+        "why",
+        "what",
+        "when",
+        "new",
+        "with",
+        "and",
+        "for",
+        "from",
+        "startup",
+        "startups",
+        "raise",
+        "raises",
+        "secures",
+        "funding",
+        "million",
+        "billion",
+        "series",
+        "led",
+        "exclusive",
+        "hiring",
+    }
+)
 DEDUP_TEXT_CHARS = 800  # the lead paragraph names the event; the tail is noise
 CLUSTER_ID_LENGTH = ARTICLE_ID_LENGTH  # same sha1 shortening as article ids
 

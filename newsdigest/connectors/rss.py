@@ -17,7 +17,8 @@ from newsdigest.models import RawArticle, Source
 
 def entry_published_at(entry: feedparser.FeedParserDict) -> datetime | None:
     # feedparser gives the date as a UTC time.struct_time, or nothing if missing/unparseable.
-    parsed = entry.get("published_parsed")
+    # Some Atom feeds only carry <updated>, so it is the fallback.
+    parsed = entry.get("published_parsed") or entry.get("updated_parsed")
     if parsed is None:
         return None
     return datetime.fromtimestamp(calendar.timegm(parsed), tz=UTC)
