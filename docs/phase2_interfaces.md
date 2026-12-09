@@ -5,36 +5,41 @@ Deferred items resolved here: m2 typed `checks`, m5 section-required fields, m6 
 
 ## models.py additions
 ```python
-class LLMUsage(BaseModel):            # token counts of ONE call (0s for a cache hit)
+class LLMUsage(BaseModel):  # token counts of ONE call (0s for a cache hit)
     input_tokens: int = 0
     cached_input_tokens: int = 0
-    output_tokens: int = 0              # includes reasoning tokens (billed as output)
+    output_tokens: int = 0  # includes reasoning tokens (billed as output)
     reasoning_tokens: int = 0
 
-class CodeCheck(BaseModel):           # Layer 1 result, stored on the item
-    urls_removed: list[str]             # LLM URLs that were not cluster URLs
+
+class CodeCheck(BaseModel):  # Layer 1 result, stored on the item
+    urls_removed: list[str]  # LLM URLs that were not cluster URLs
     evidence_found: bool
-    facts_checked: list[str]            # e.g. ["company: Acme", "amount: $25M", "investor: Foo"]
+    facts_checked: list[str]  # e.g. ["company: Acme", "amount: $25M", "investor: Foo"]
     facts_missing: list[str]
-    missing_required: list[str]         # section-required fields that are None
-    grounding_score: float | None       # found / checked; None when nothing was checked
-    reasons: list[str]                  # human-readable why needs_review (empty if fine)
+    missing_required: list[str]  # section-required fields that are None
+    grounding_score: float | None  # found / checked; None when nothing was checked
+    reasons: list[str]  # human-readable why needs_review (empty if fine)
+
 
 class ItemChecks(BaseModel):
     code: CodeCheck | None = None
-    llm: dict[str, object] | None = None   # Phase 2b fills this; typed then
+    llm: dict[str, object] | None = None  # Phase 2b fills this; typed then
+
 
 # ExtractedItem.checks becomes: checks: ItemChecks = Field(default_factory=ItemChecks)
+
 
 class RankedItem(BaseModel):
     item: ExtractedItem
     score: float
-    published_at: AwareDatetime          # newest article in the cluster
-    source_names: list[str]              # unique, from the cluster
+    published_at: AwareDatetime  # newest article in the cluster
+    source_names: list[str]  # unique, from the cluster
+
 
 class ExtractResult(BaseModel):
-    items: list[ExtractedItem]           # irrelevant ones included (rank drops them)
-    failed_cluster_ids: list[str]        # clusters skipped after retry
+    items: list[ExtractedItem]  # irrelevant ones included (rank drops them)
+    failed_cluster_ids: list[str]  # clusters skipped after retry
 ```
 RunStats gains (all with defaults): `llm_calls: dict[str, int]` (role -> calls, roles "extract"/"verify"),
 `llm_cache_hits: int`, `llm_usage: dict[str, LLMUsage]` (role -> summed usage), `extraction_failures: int`,

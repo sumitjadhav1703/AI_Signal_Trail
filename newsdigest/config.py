@@ -1,8 +1,8 @@
 """
 WHAT: Settings from .env, the list of news sources, and model prices.
 INPUT:  environment variables / .env file (pydantic-settings)
-OUTPUT: Settings, SOURCES, fetch limits, PRICES_PER_MILLION — read by llm.py, connectors,
-        cleaning and stats.py
+OUTPUT: Settings, SOURCES, fetch limits, LLM limits, PRICES_PER_MILLION — read by llm.py,
+        prompts.py, connectors, cleaning and stats.py
 WHY:    all tunable values live here so no magic numbers hide in pipeline code.
 """
 
@@ -112,3 +112,9 @@ PRICES_PER_MILLION: dict[str, dict[str, float]] = {
     "muse-ember-1.1": {"input": 0.07, "cached_input": 0.002, "output": 0.35},
     "muse-spark-1.3-contributor": {"input": 0.10, "cached_input": 0.002, "output": 0.20},
 }
+
+# LLM extraction
+LLM_MAX_OUTPUT_TOKENS = 4000  # reasoning tokens count against it; a full answer was ~330 live
+LLM_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "llm"  # gitignored
+PRIMARY_TEXT_CHARS = 6000  # the main article: enough for the lead and the key facts
+OTHER_TEXT_CHARS = 1500  # other outlets: only their lead, they mostly repeat the facts

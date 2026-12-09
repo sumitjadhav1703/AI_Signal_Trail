@@ -74,6 +74,24 @@ class DedupResult(BaseModel):
     similar_merged: int
 
 
+class LLMUsage(BaseModel):
+    """Token counts of ONE LLM call (all 0 for a cache hit)."""
+
+    input_tokens: int = 0
+    cached_input_tokens: int = 0
+    output_tokens: int = 0  # includes reasoning tokens (billed as output)
+    reasoning_tokens: int = 0
+
+    def add(self, other: "LLMUsage") -> "LLMUsage":
+        """Field-by-field sum, used to total the usage of many calls."""
+        return LLMUsage(
+            input_tokens=self.input_tokens + other.input_tokens,
+            cached_input_tokens=self.cached_input_tokens + other.cached_input_tokens,
+            output_tokens=self.output_tokens + other.output_tokens,
+            reasoning_tokens=self.reasoning_tokens + other.reasoning_tokens,
+        )
+
+
 class RunStats(BaseModel):
     """Run counters. Defaults, because each pipeline stage fills in its own fields."""
 
@@ -82,6 +100,14 @@ class RunStats(BaseModel):
     articles_after_cleaning: int = 0
     duplicates_merged: int = 0
     clusters: int = 0
+    llm_calls: dict[str, int] = Field(default_factory=dict)  # role ("extract"/"verify") -> calls
+    llm_cache_hits: int = 0
+    llm_usage: dict[str, LLMUsage] = Field(default_factory=dict)  # role -> summed usage
+    extraction_failures: int = 0
+    items_extracted: int = 0
+    irrelevant_dropped: int = 0
+    needs_review: int = 0
+    items_published: int = 0
 
 
 class IngestResult(BaseModel):
@@ -168,6 +194,25 @@ class LLMExtraction(BaseModel):
         return confidence
 
 
+class CodeCheck(BaseModel):
+    """Layer 1 grounding result (plain code, no LLM), stored on the item."""
+
+    urls_removed: list[str]  # LLM URLs that were not cluster URLs
+    evidence_found: bool
+    facts_checked: list[str]  # e.g. ["company: Acme", "amount: $25M"]
+    facts_missing: list[str]
+    missing_required: list[str]  # section-required fields that are None
+    grounding_score: float | None  # found / checked; None when nothing was checked
+    reasons: list[str]  # why needs_review, human-readable (empty if fine)
+
+
+class ItemChecks(BaseModel):
+    """All checks run on one item: code grounding now, LLM verifier in Phase 2b."""
+
+    code: CodeCheck | None = None
+    llm: dict[str, object] | None = None  # typed when the verifier exists
+
+
 class ExtractedItem(LLMExtraction):
     """LLM answer plus pipeline bookkeeping (cluster link and grounding results)."""
 
@@ -175,4 +220,20 @@ class ExtractedItem(LLMExtraction):
     article_ids: list[str]
     needs_review: bool = False
     grounding_score: float | None = None
-    checks: dict[str, dict] = Field(default_factory=dict)
+    checks: ItemChecks = Field(default_factory=ItemChecks)
+
+
+class RankedItem(BaseModel):
+    """An item that passed filtering, with its rank score and cluster facts for the digest."""
+
+    item: ExtractedItem
+    score: float
+    published_at: AwareDatetime  # newest article in the cluster
+    source_names: list[str]  # unique, from the cluster
+
+
+class ExtractResult(BaseModel):
+    """Extraction output: items (irrelevant ones included; rank drops them) and skipped clusters."""
+
+    items: list[ExtractedItem]
+    failed_cluster_ids: list[str]  # clusters skipped after the retry
