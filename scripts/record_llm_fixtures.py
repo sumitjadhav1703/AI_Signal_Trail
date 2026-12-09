@@ -8,7 +8,6 @@ WHY:    `--offline` replays these through FakeLLM, so the offline demo shows rea
 
 import json
 import logging
-from datetime import UTC, datetime
 
 from newsdigest import config
 from newsdigest.config import Settings
@@ -19,9 +18,7 @@ from newsdigest.llm import MetaLLM
 from newsdigest.models import LLMExtraction, RunStats
 from newsdigest.pipeline import ingest
 
-# Same fetch time as the offline CLI, so the clusters match.
-FIXTURE_FETCHED_AT = datetime(2026, 12, 10, 9, tzinfo=UTC)
-OUTPUT = config.FIXTURES_DIR / "llm_responses.json"
+OUTPUT = config.OFFLINE_LLM_RESPONSES
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("record")
@@ -30,7 +27,7 @@ log = logging.getLogger("record")
 def main() -> None:
     settings = Settings()
     llm = MetaLLM(settings, settings.llm_model, config.LLM_CACHE_DIR)
-    articles = ingest(config.SOURCES, fixture_get_text, FIXTURE_FETCHED_AT).articles
+    articles = ingest(config.SOURCES, fixture_get_text, config.OFFLINE_FETCHED_AT).articles
     stats = RunStats()
     responses: dict[str, str] = {}
     for cluster in cluster_articles(articles).clusters:

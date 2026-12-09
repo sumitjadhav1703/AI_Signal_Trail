@@ -241,3 +241,10 @@ class ExtractResult(BaseModel):
 
     items: list[ExtractedItem]
     failed_cluster_ids: list[str]  # clusters skipped after the retry
+
+
+class PipelineResult(BaseModel):
+    """What one run returns: the counters and the ranked items (empty if stopped early)."""
+
+    stats: RunStats
+    ranked: list[RankedItem]

@@ -6,6 +6,7 @@ OUTPUT: Settings, SOURCES, fetch limits, LLM limits, PRICES_PER_MILLION, groundi
 WHY:    all tunable values live here so no magic numbers hide in pipeline code.
 """
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Self
 
@@ -46,6 +47,11 @@ OFFLINE_FIXTURES: dict[str, str] = {
     "https://www.eu-startups.com/feed/": str(FIXTURES_DIR / "eu_startups.xml"),
     "https://news.ycombinator.com/jobs": str(FIXTURES_DIR / "hn_jobs.html"),
 }
+# Recorded real LLM answers for the fixture clusters (primary article URL -> JSON).
+OFFLINE_LLM_RESPONSES = FIXTURES_DIR / "llm_responses.json"
+# Offline fixtures are frozen in time: the recorded answers are keyed to clusters built at
+# this time, and the wall clock would age the fixtures out of MAX_AGE_DAYS.
+OFFLINE_FETCHED_AT = datetime(2026, 12, 10, 9, tzinfo=UTC)
 
 # Fetching
 MAX_ARTICLES_PER_SOURCE = 20  # keeps a run fast and the LLM bill small
@@ -115,6 +121,8 @@ PRICES_PER_MILLION: dict[str, dict[str, float]] = {
 
 # LLM extraction
 LLM_MAX_OUTPUT_TOKENS = 4000  # reasoning tokens count against it; a full answer was ~330 live
+LLM_TIMEOUT_SECONDS = 60.0  # the SDK default is 600 s: a stuck call would stall the run
+LLM_MAX_RETRIES = 2  # SDK retries timeouts, connection errors, 429 and 5xx with backoff
 LLM_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "llm"  # gitignored
 PRIMARY_TEXT_CHARS = 6000  # the main article: enough for the lead and the key facts
 OTHER_TEXT_CHARS = 1500  # other outlets: only their lead, they mostly repeat the facts

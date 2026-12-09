@@ -1,9 +1,9 @@
 """
-WHAT: Command line entry point: `python -m newsdigest.cli run [--offline] [--until dedup]`.
+WHAT: Command line entry point: `python -m newsdigest.cli run [--offline] [--until STAGE]`.
 INPUT:  command line options
 OUTPUT: run summary printed to the terminal; debug/*.json files written by pipeline.py
-WHY:    --offline swaps the network for saved fixtures, so the whole pipeline can be
-        developed and demoed without HTTP or an API key.
+WHY:    --offline swaps the network and the LLM for saved fixtures and recorded answers, so
+        the whole pipeline can be developed and demoed without HTTP or an API key.
 """
 
 import logging
@@ -13,11 +13,13 @@ from typing import Annotated
 
 import typer
 
+from newsdigest import config
+from newsdigest.config import Settings
 from newsdigest.connectors.base import fixture_get_text, http_get_text
+from newsdigest.fake_llm import offline_llm
+from newsdigest.llm import MetaLLM
 from newsdigest.models import RunStats
-from newsdigest.pipeline import run_until_dedup
-
-SUPPORTED_UNTIL = "dedup"  # later phases add the remaining stages
+from newsdigest.pipeline import Stage, run_pipeline
 
 app = typer.Typer()
 
@@ -35,6 +37,14 @@ def print_stats(stats: RunStats) -> None:
         typer.echo(f"Fetch error {source_name}: {error}")
     typer.echo(f"Duplicates merged: {stats.duplicates_merged}")
     typer.echo(f"Clusters: {stats.clusters}")
+    typer.echo(f"Extracted: {stats.items_extracted}")
+    typer.echo(f"Irrelevant: {stats.irrelevant_dropped}")
+    typer.echo(f"Needs review: {stats.needs_review}")
+    typer.echo(f"Published: {stats.items_published}")
+    typer.echo(f"LLM calls: {sum(stats.llm_calls.values())} (cache hits: {stats.llm_cache_hits})")
+    tokens_in = sum(usage.input_tokens for usage in stats.llm_usage.values())
+    tokens_out = sum(usage.output_tokens for usage in stats.llm_usage.values())
+    typer.echo(f"Tokens in/out: {tokens_in} / {tokens_out}")
 
 
 @app.command()
@@ -42,22 +52,24 @@ def run(
     offline: Annotated[
         bool, typer.Option("--offline/--online", help="Read saved fixtures, not the web.")
     ] = False,
-    until: Annotated[str, typer.Option(help="Last stage to run.")] = SUPPORTED_UNTIL,
+    # Typer turns the Literal into a choice: an unknown stage is a usage error (exit 2).
+    until: Annotated[Stage, typer.Option(help="Last stage to run.")] = "rank",
     debug_dir: Annotated[Path, typer.Option(help="Where stage outputs are written.")] = Path(
         "debug"
     ),
 ) -> None:
-    """Fetch, clean and dedup the news sources."""
-    if until != SUPPORTED_UNTIL:
-        raise typer.BadParameter(
-            f"only '{SUPPORTED_UNTIL}' is supported so far", param_hint="--until"
-        )
+    """Fetch, clean, dedup, extract, ground and rank the news."""
     logging.basicConfig(level=logging.INFO)
     if offline:
         typer.echo("OFFLINE / FAKE LLM")
-    get_text = fixture_get_text if offline else http_get_text
-    stats = run_until_dedup(get_text, debug_dir, datetime.now(UTC))
-    print_stats(stats)
+        result = run_pipeline(
+            fixture_get_text, offline_llm(), debug_dir, config.OFFLINE_FETCHED_AT, until
+        )
+    else:
+        settings = Settings()
+        llm = MetaLLM(settings, settings.llm_model, config.LLM_CACHE_DIR)
+        result = run_pipeline(http_get_text, llm, debug_dir, datetime.now(UTC), until)
+    print_stats(result.stats)
     typer.echo(f"Debug files: {debug_dir}")
 
 

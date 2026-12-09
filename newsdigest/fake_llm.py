@@ -1,13 +1,17 @@
 """
 WHAT: A hand-written stand-in for MetaLLM that answers from canned JSON (offline runs and tests).
-INPUT:  needle -> JSON text map and a default JSON — from tests or the offline CLI
+INPUT:  needle -> JSON text map and a default JSON — from tests, or the recorded
+        tests/fixtures/llm_responses.json for the offline CLI (offline_llm)
 OUTPUT: LLMResponse, same shape as MetaLLM returns — to extract.py
 WHY:    the pipeline must run with no network and no key; parsing with the schema keeps the
         real failure mode (invalid JSON raises ValidationError) so retry logic is exercised.
 """
 
+import json
+
 from pydantic import BaseModel
 
+from newsdigest import config
 from newsdigest.llm import LLMResponse
 from newsdigest.models import LLMUsage
 
@@ -44,3 +48,11 @@ class FakeLLM:
         if self.default is None:
             raise KeyError("no canned answer matches the user prompt and there is no default")
         return self.default
+
+
+def offline_llm() -> FakeLLM:
+    """FakeLLM that replays the recorded real answers, keyed by primary article URL."""
+    # DATA: JSON file -> {primary article URL: LLMExtraction JSON text}
+    responses = json.loads(config.OFFLINE_LLM_RESPONSES.read_text(encoding="utf-8"))
+    # No default: a cluster without a recorded answer fails (and is skipped), never guessed.
+    return FakeLLM(responses, default=None)

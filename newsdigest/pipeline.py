@@ -1,7 +1,8 @@
 """
-WHAT: Run the pipeline stages in order: fetch -> clean -> dedup (later: extract -> ... -> digest).
-INPUT:  GetText (fixture_get_text offline, http_get_text live), debug dir, fetch time
-OUTPUT: RunStats — printed by cli.py; debug/*.json files to inspect each stage
+WHAT: Run the pipeline stages in order: fetch -> clean -> dedup -> extract -> ground -> rank.
+INPUT:  GetText (fixture_get_text offline, http_get_text live), a StructuredLLM (FakeLLM
+        offline, MetaLLM live), debug dir, fetch time, and the last stage to run
+OUTPUT: PipelineResult (RunStats + ranked items) — printed by cli.py; debug/*.json per stage
 WHY:    one plain linear function is easy to read and debug; each stage dumps its output
         so any published line can be traced back to its source article.
 """
@@ -11,6 +12,7 @@ import logging
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -19,9 +21,22 @@ from newsdigest.cleaning import clean_article
 from newsdigest.connectors import fetch_source
 from newsdigest.connectors.base import GetText
 from newsdigest.dedup import cluster_articles
-from newsdigest.models import Article, IngestResult, RunStats, Source
+from newsdigest.extract import extract_all
+from newsdigest.grounding import ground_all
+from newsdigest.llm import StructuredLLM
+from newsdigest.models import (
+    Article,
+    IngestResult,
+    PipelineResult,
+    RunStats,
+    Source,
+    StoryCluster,
+)
+from newsdigest.rank import filter_and_rank
 
 logger = logging.getLogger(__name__)
+
+Stage = Literal["dedup", "extract", "ground", "rank"]  # the last stage a run executes
 
 
 def ingest(sources: list[Source], get_text: GetText, fetched_at: datetime) -> IngestResult:
@@ -57,15 +72,47 @@ def write_debug_json(path: Path, items: Sequence[BaseModel]) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-def run_until_dedup(get_text: GetText, debug_dir: Path, fetched_at: datetime) -> RunStats:
+def run_pipeline(
+    get_text: GetText,
+    llm: StructuredLLM,
+    debug_dir: Path,
+    fetched_at: datetime,
+    until: Stage = "rank",
+) -> PipelineResult:
+    """Run every stage up to `until`, writing one debug file per stage."""
     ingested = ingest(config.SOURCES, get_text, fetched_at)
+    stats = ingested.stats
     write_debug_json(debug_dir / "01_articles.json", ingested.articles)
 
-    dedup = cluster_articles(ingested.articles)
-    write_debug_json(debug_dir / "02_clusters.json", dedup.clusters)
+    clusters = dedup_articles(ingested.articles, stats)
+    write_debug_json(debug_dir / "02_clusters.json", clusters)
+    if until == "dedup":
+        return PipelineResult(stats=stats, ranked=[])
 
-    stats = ingested.stats
-    stats.duplicates_merged = dedup.exact_duplicates_merged + dedup.similar_merged
-    stats.clusters = len(dedup.clusters)
-    logger.info("Dedup: %d articles -> %d clusters", len(ingested.articles), stats.clusters)
-    return stats
+    extracted = extract_all(clusters, llm, stats).items
+    stats.irrelevant_dropped = sum(item.section == "irrelevant" for item in extracted)
+    write_debug_json(debug_dir / "03_extracted.json", extracted)
+    if until == "extract":
+        return PipelineResult(stats=stats, ranked=[])
+
+    clusters_by_id = {cluster.cluster_id: cluster for cluster in clusters}
+    grounded = ground_all(extracted, clusters_by_id)
+    stats.needs_review = sum(item.needs_review for item in grounded if item.section != "irrelevant")
+    write_debug_json(debug_dir / "04_grounded.json", grounded)
+    if until == "ground":
+        return PipelineResult(stats=stats, ranked=[])
+
+    # "now" = fetch time, not the wall clock, so offline runs give the same result every day.
+    ranked = filter_and_rank(grounded, clusters_by_id, fetched_at)
+    stats.items_published = len(ranked)
+    write_debug_json(debug_dir / "05_ranked.json", ranked)
+    return PipelineResult(stats=stats, ranked=ranked)
+
+
+def dedup_articles(articles: list[Article], stats: RunStats) -> list[StoryCluster]:
+    """Group articles into story clusters and count what was merged."""
+    result = cluster_articles(articles)
+    stats.duplicates_merged = result.exact_duplicates_merged + result.similar_merged
+    stats.clusters = len(result.clusters)
+    logger.info("Dedup: %d articles -> %d clusters", len(articles), stats.clusters)
+    return result.clusters

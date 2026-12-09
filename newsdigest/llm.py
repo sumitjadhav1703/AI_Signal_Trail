@@ -51,7 +51,12 @@ class MetaLLM:
         self.reasoning_effort = settings.llm_reasoning_effort
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.client = OpenAI(base_url=settings.llm_base_url, api_key=settings.model_api_key)
+        self.client = OpenAI(
+            base_url=settings.llm_base_url,
+            api_key=settings.model_api_key,
+            timeout=config.LLM_TIMEOUT_SECONDS,
+            max_retries=config.LLM_MAX_RETRIES,
+        )
 
     def extract_structured[T: BaseModel](
         self, system: str, user: str, schema: type[T]
