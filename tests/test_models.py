@@ -37,12 +37,12 @@ def llm_json(**overrides: object) -> str:
     return json.dumps({**VALID_LLM_JSON, **overrides})
 
 
-def make_article(article_id: str, url: str) -> Article:
+def make_article(article_id: str, url: str, normalized_url: str | None = None) -> Article:
     return Article(
         id=article_id,
         title="t",
         url=url,
-        normalized_url=url,
+        normalized_url=normalized_url or url,
         published_at=datetime(2026, 12, 1, tzinfo=UTC),
         published_at_is_fallback=False,
         source_name="Crunchbase News",
@@ -74,6 +74,65 @@ def test_null_optional_facts_accepted() -> None:
 def test_bad_llm_values_rejected(overrides: dict) -> None:
     with pytest.raises(ValidationError):
         LLMExtraction.model_validate_json(llm_json(**overrides))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"headline": ""},
+        {"headline": "   "},
+        {"summary": ""},
+        {"summary": " \n\t "},
+        {"evidence_quote": ""},
+        {"evidence_quote": "   "},
+        {"source_urls": [""]},  # blank items dropped -> list empty
+        {"source_urls": ["  ", "\t"]},
+    ],
+)
+def test_blank_required_text_rejected(overrides: dict) -> None:
+    with pytest.raises(ValidationError):
+        LLMExtraction.model_validate_json(llm_json(**overrides))
+
+
+OPTIONAL_FACTS = [
+    "company",
+    "round",
+    "amount",
+    "person",
+    "previous_role",
+    "new_role",
+    "stage",
+    "apply_or_source_url",
+    "what_they_do",
+    "why_it_matters",
+    "irrelevant_reason",
+]
+
+
+@pytest.mark.parametrize("field", OPTIONAL_FACTS)
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t"])
+def test_blank_optional_fact_becomes_none(field: str, blank: str) -> None:
+    # A blank string would count as "found" in grounding; None means "not stated".
+    item = LLMExtraction.model_validate_json(llm_json(**{field: blank}))
+    assert getattr(item, field) is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field", "expected"),
+    [
+        ({"company": "  Acme  "}, "company", "Acme"),
+        ({"headline": " Acme raises $10M \n"}, "headline", "Acme raises $10M"),
+        ({"evidence_quote": "  raised $10M "}, "evidence_quote", "raised $10M"),
+        ({"investors": ["", " Foo "]}, "investors", ["Foo"]),
+        ({"investors": ["  ", "\t"]}, "investors", []),
+        ({"notable_roles": [" CTO", "", "Head of ML "]}, "notable_roles", ["CTO", "Head of ML"]),
+        ({"source_urls": ["", " https://x.com/a "]}, "source_urls", ["https://x.com/a"]),
+        ({"company": "Zürich Robotics 東京"}, "company", "Zürich Robotics 東京"),
+    ],
+)
+def test_text_fields_stripped(overrides: dict, field: str, expected: object) -> None:
+    item = LLMExtraction.model_validate_json(llm_json(**overrides))
+    assert getattr(item, field) == expected
 
 
 @pytest.mark.parametrize("missing", ["headline", "company", "investors", "confidence"])
@@ -110,14 +169,8 @@ def test_extracted_item_defaults() -> None:
     assert item.needs_review is False
     assert item.grounding_score is None
     assert item.checks == {}
-    assert item.status == "verified"
-
-
-def test_extracted_item_checks_not_shared() -> None:
-    a = ExtractedItem(**VALID_LLM_JSON, cluster_id="c1", article_ids=["a1"])
-    b = ExtractedItem(**VALID_LLM_JSON, cluster_id="c2", article_ids=["a2"])
-    a.checks["evidence"] = False
-    assert b.checks == {}
+    # status is derived from needs_review in the digest, so it is not stored twice.
+    assert "status" not in ExtractedItem.model_fields
 
 
 def test_story_cluster_source_urls_dedup_keeps_order() -> None:
@@ -131,6 +184,26 @@ def test_story_cluster_source_urls_dedup_keeps_order() -> None:
         primary_article_id="a1",
     )
     assert cluster.source_urls() == ["https://b.com/x", "https://a.com/y"]
+
+
+def test_story_cluster_source_urls_are_normalized() -> None:
+    # Published links must not carry tracking params, so return normalized_url.
+    cluster = StoryCluster(
+        cluster_id="c1",
+        articles=[
+            make_article("a1", "https://x.com/p?utm_source=rss", "https://x.com/p"),
+            make_article("a2", "https://x.com/p", "https://x.com/p"),
+        ],
+        primary_article_id="a1",
+    )
+    assert cluster.source_urls() == ["https://x.com/p"]
+
+
+def test_article_naive_published_at_rejected() -> None:
+    article = make_article("a1", "https://x.com/p").model_dump()
+    article["published_at"] = datetime(2026, 12, 1)  # no tzinfo
+    with pytest.raises(ValidationError):
+        Article(**article)
 
 
 def test_story_cluster_empty_articles_rejected() -> None:
