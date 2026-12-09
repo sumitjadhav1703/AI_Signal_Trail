@@ -1,0 +1,293 @@
+"""Tests for newsdigest/llm.py (MetaLLM) and newsdigest/fake_llm.py (FakeLLM). Fully offline.
+
+MetaLLM is never allowed to reach the network: every test swaps `llm.client` for a fake
+object shaped like the OpenAI SDK client (client.chat.completions.parse(**kwargs)).
+"""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from pydantic import BaseModel, ValidationError
+
+from newsdigest import config
+from newsdigest.config import Settings
+from newsdigest.fake_llm import FakeLLM
+from newsdigest.llm import MetaLLM
+from newsdigest.models import LLMExtraction, LLMUsage
+from tests.extract_helpers import answer_json
+
+SYSTEM = "You extract startup news. Missing facts are null."
+USER = (
+    "SOURCES:\n- https://news.crunchbase.com/robotics/acme-series-a\n\nAcme Robotics raised $25M."
+)
+
+
+def make_settings(**overrides: object) -> Settings:
+    # _env_file=None: tests must never read the real .env (it holds the API key).
+    return Settings(_env_file=None, model_api_key="test-key-not-real", **overrides)
+
+
+def sdk_usage(
+    prompt: int = 632, completion: int = 331, reasoning: int = 120, cached: int = 256
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        completion_tokens_details=SimpleNamespace(reasoning_tokens=reasoning),
+        prompt_tokens_details=SimpleNamespace(cached_tokens=cached),
+    )
+
+
+class FakeCompletions:
+    """Records the kwargs of every parse() call; returns an SDK-shaped response or raises."""
+
+    def __init__(self, usage: SimpleNamespace, error: Exception | None = None) -> None:
+        self.calls: list[dict] = []
+        self.usage = usage
+        self.error = error
+
+    def parse(self, **kwargs: object) -> SimpleNamespace:
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        parsed = LLMExtraction.model_validate_json(answer_json())
+        message = SimpleNamespace(parsed=parsed, refusal=None)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=message, finish_reason="stop")], usage=self.usage
+        )
+
+
+def make_llm(
+    cache_dir: Path,
+    usage: SimpleNamespace | None = None,
+    model: str = "muse-ember-1.1",
+    **settings: object,
+) -> tuple[MetaLLM, FakeCompletions]:
+    llm = MetaLLM(make_settings(**settings), model=model, cache_dir=cache_dir)
+    completions = FakeCompletions(usage or sdk_usage())
+    llm.client = SimpleNamespace(chat=SimpleNamespace(completions=completions))  # no network
+    return llm, completions
+
+
+# ---------- MetaLLM construction ----------
+
+
+def test_empty_api_key_fails_fast(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="MODEL_API_KEY"):
+        MetaLLM(Settings(_env_file=None), model="muse-ember-1.1", cache_dir=tmp_path)
+
+
+def test_model_attribute_is_the_given_model(tmp_path: Path) -> None:
+    llm, _ = make_llm(tmp_path, model="muse-spark-1.3-contributor")
+    assert llm.model == "muse-spark-1.3-contributor"
+
+
+# ---------- MetaLLM call arguments ----------
+
+
+def test_call_arguments(tmp_path: Path) -> None:
+    llm, completions = make_llm(tmp_path, llm_reasoning_effort="low")
+    llm.extract_structured(SYSTEM, USER, LLMExtraction)
+
+    assert len(completions.calls) == 1
+    kwargs = completions.calls[0]
+    assert kwargs["model"] == "muse-ember-1.1"
+    assert kwargs["temperature"] == 0
+    assert kwargs["reasoning_effort"] == "low"  # from settings, not hard-coded
+    assert kwargs["max_completion_tokens"] == config.LLM_MAX_OUTPUT_TOKENS
+    assert kwargs["response_format"] is LLMExtraction
+    # Static system instructions first, variable article text last (prompt caching).
+    assert kwargs["messages"] == [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": USER},
+    ]
+
+
+def test_max_output_tokens_is_a_positive_config_constant() -> None:
+    assert isinstance(config.LLM_MAX_OUTPUT_TOKENS, int)
+    assert config.LLM_MAX_OUTPUT_TOKENS > 0
+
+
+def test_returns_parsed_model(tmp_path: Path) -> None:
+    llm, _ = make_llm(tmp_path)
+    response = llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert isinstance(response.parsed, LLMExtraction)
+    assert response.parsed.company == "Acme Robotics"
+    assert response.from_cache is False
+
+
+# ---------- MetaLLM usage mapping ----------
+
+
+def test_usage_mapped_to_llm_usage(tmp_path: Path) -> None:
+    llm, _ = make_llm(
+        tmp_path, usage=sdk_usage(prompt=632, completion=331, reasoning=120, cached=256)
+    )
+    response = llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert response.usage == LLMUsage(
+        input_tokens=632,
+        cached_input_tokens=256,
+        output_tokens=331,  # completion tokens already include reasoning tokens
+        reasoning_tokens=120,
+    )
+
+
+def test_usage_missing_details_count_as_zero(tmp_path: Path) -> None:
+    # The SDK sends None for the *_details objects when the provider omits them.
+    usage = SimpleNamespace(
+        prompt_tokens=50,
+        completion_tokens=20,
+        completion_tokens_details=None,
+        prompt_tokens_details=None,
+    )
+    llm, _ = make_llm(tmp_path, usage=usage)
+    response = llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert response.usage == LLMUsage(input_tokens=50, output_tokens=20)
+
+
+# ---------- MetaLLM cache ----------
+
+
+def test_second_identical_call_comes_from_cache(tmp_path: Path) -> None:
+    llm, completions = make_llm(tmp_path)
+    first = llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    second = llm.extract_structured(SYSTEM, USER, LLMExtraction)
+
+    assert len(completions.calls) == 1  # the second call never hit the client
+    assert second.from_cache is True
+    assert second.usage == LLMUsage()  # a cache hit costs nothing
+    assert second.parsed == first.parsed
+    assert isinstance(second.parsed, LLMExtraction)
+
+
+def test_cache_is_written_into_cache_dir(tmp_path: Path) -> None:
+    llm, _ = make_llm(tmp_path)
+    llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert any(tmp_path.iterdir())
+
+
+def test_missing_cache_dir_is_created(tmp_path: Path) -> None:
+    cache_dir = tmp_path / "llm_cache"
+    llm, completions = make_llm(cache_dir)
+    llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert cache_dir.is_dir()
+    assert len(completions.calls) == 1
+
+
+def test_cache_survives_a_new_client(tmp_path: Path) -> None:
+    # A JSON file on disk, so a second run reuses it.
+    first_llm, _ = make_llm(tmp_path)
+    first_llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    second_llm, completions = make_llm(tmp_path)
+    response = second_llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert completions.calls == []
+    assert response.from_cache is True
+
+
+class OtherSchema(BaseModel):
+    headline: str
+
+
+@pytest.mark.parametrize(
+    ("system", "user", "schema", "model"),
+    [
+        (SYSTEM, USER + " Series A", LLMExtraction, "muse-ember-1.1"),  # different user prompt
+        (SYSTEM + " Be strict.", USER, LLMExtraction, "muse-ember-1.1"),  # different system prompt
+        (SYSTEM, USER, OtherSchema, "muse-ember-1.1"),  # different schema
+        (SYSTEM, USER, LLMExtraction, "muse-ember-1.0"),  # different model
+    ],
+)
+def test_cache_misses_when_any_key_part_differs(
+    tmp_path: Path, system: str, user: str, schema: type[BaseModel], model: str
+) -> None:
+    warm_llm, _ = make_llm(tmp_path)
+    warm_llm.extract_structured(SYSTEM, USER, LLMExtraction)
+
+    llm, completions = make_llm(tmp_path, model=model)
+    response = llm.extract_structured(system, user, schema)
+    assert len(completions.calls) == 1
+    assert response.from_cache is False
+
+
+def test_client_error_propagates_and_is_not_cached(tmp_path: Path) -> None:
+    llm, completions = make_llm(tmp_path)
+    completions.error = RuntimeError("HTTP 500")
+    with pytest.raises(RuntimeError):
+        llm.extract_structured(SYSTEM, USER, LLMExtraction)
+
+    completions.error = None
+    response = llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert len(completions.calls) == 2  # the failure left no cache entry behind
+    assert response.from_cache is False
+
+
+# ---------- FakeLLM ----------
+
+ACME_ANSWER = answer_json(company="Acme Robotics")
+KYUTAI_ANSWER = answer_json(company="Kyutai", amount="€100 million")
+DEFAULT_ANSWER = answer_json(
+    section="irrelevant", company=None, irrelevant_reason="not startup news"
+)
+
+
+def test_fake_llm_first_matching_needle_wins_in_dict_order() -> None:
+    fake = FakeLLM({"Robotics": KYUTAI_ANSWER, "Acme": ACME_ANSWER}, default=None)
+    response = fake.extract_structured(SYSTEM, "Acme Robotics raised $25M", LLMExtraction)
+    assert response.parsed.company == "Kyutai"  # "Robotics" is listed first
+
+
+@pytest.mark.parametrize(
+    ("user", "company"),
+    [
+        ("Acme Robotics raised $25M", "Acme Robotics"),
+        ("Kyutai lab in 東京 and Zürich", "Kyutai"),
+        ("Weather report: rain tomorrow", None),  # no needle -> default (irrelevant)
+    ],
+)
+def test_fake_llm_needle_or_default(user: str, company: str | None) -> None:
+    fake = FakeLLM({"Acme": ACME_ANSWER, "東京": KYUTAI_ANSWER}, default=DEFAULT_ANSWER)
+    response = fake.extract_structured(SYSTEM, user, LLMExtraction)
+    assert isinstance(response.parsed, LLMExtraction)
+    assert response.parsed.company == company
+
+
+def test_fake_llm_no_match_and_no_default_raises_key_error() -> None:
+    fake = FakeLLM({"Acme": ACME_ANSWER}, default=None)
+    with pytest.raises(KeyError):
+        fake.extract_structured(SYSTEM, "Kyutai secured €100M", LLMExtraction)
+
+
+@pytest.mark.parametrize(
+    "canned",
+    [
+        answer_json(source_urls=[]),  # schema rule broken
+        answer_json(confidence=7),
+        '{"section": "fundraising"}',  # fields missing
+        "this is not json",
+        "",
+    ],
+)
+def test_fake_llm_invalid_canned_json_raises_validation_error(canned: str) -> None:
+    fake = FakeLLM({}, default=canned)
+    with pytest.raises(ValidationError):
+        fake.extract_structured(SYSTEM, USER, LLMExtraction)
+
+
+def test_fake_llm_records_user_prompts_in_order() -> None:
+    fake = FakeLLM({}, default=ACME_ANSWER)
+    fake.extract_structured(SYSTEM, "first", LLMExtraction)
+    fake.extract_structured(SYSTEM, "second", LLMExtraction)
+    assert fake.calls == ["first", "second"]
+
+
+def test_fake_llm_reports_fake_usage_and_model() -> None:
+    fake = FakeLLM({}, default=ACME_ANSWER)
+    response = fake.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert fake.model == "fake-llm"
+    assert response.from_cache is False
+    # Non-zero so the stats code paths are exercised offline.
+    assert response.usage.input_tokens > 0
+    assert response.usage.output_tokens > 0
+    assert FakeLLM({}, default=ACME_ANSWER, model="fake-verifier").model == "fake-verifier"
