@@ -32,6 +32,12 @@ stdlib sqlite3, pytest, ruff, mypy. Any new dependency needs a one-line reason i
 - Static instructions first, article text last (prompt caching). Tiny JSON-file response cache.
 - Validation fails: retry once with the error appended; still fails: log + skip the cluster. Never crash the run.
 - Only public news text and public URLs are sent to the model.
+- Missing facts are null, never guessed or inferred. `temperature=0` is accepted by both models (verified live).
+
+## Fetching
+- Real User-Agent, httpx timeouts + 1-2 retries (tenacity), check robots.txt (`urllib.robotparser`), `MAX_ARTICLES_PER_SOURCE` cap.
+- One failing source never kills the run. Missing date -> fetch time + flag; missing title / empty text / bad encoding handled.
+- HN has Crawl-delay 30: fetch it once per run, cache raw responses on disk for development.
 
 ## Code rules
 - Simple, boring, readable. A beginner must be able to explain every line. No metaprogramming, no clever abstractions.
@@ -51,11 +57,13 @@ stdlib sqlite3, pytest, ruff, mypy. Any new dependency needs a one-line reason i
 - Pipeline = one plain linear function: fetch -> clean -> dedup -> extract -> ground -> verify -> rank -> digest.
 
 ## Grounding (anti-hallucination)
-- `source_urls` must be a subset of the cluster's real URLs: strip invented ones; empty -> drop the item.
+- `source_urls` must be a subset of the cluster's real URLs (compare NORMALIZED urls; publish normalized): strip invented ones; empty -> drop the item.
 - `evidence_quote` must appear in source text (whitespace/case/quote normalized), else needs_review.
 - amount / company / person / investors must appear in source text -> `grounding_score = found / checked`.
 - needs_review if score low, evidence missing, or confidence low. Flagged items are demoted + marked, never published as fact.
 - Layer 2 verifier can only ADD flags, never clear them. Its own quote must pass the same substring check.
+- Spotlight only for rich stories (2+ sources or long text). edition.json section keys: fundraising, talent_moves, hiring, spotlight
+  (map enum `talent_move` -> key `talent_moves` in digest). `status` is derived from needs_review in the digest.
 
 ## Workflow (every phase)
 1. Main agent: re-read this file, PROGRESS.md and the named AGENT_PLAN sections; write a ~10-line phase brief.

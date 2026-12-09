@@ -1,0 +1,153 @@
+"""
+WHAT: Pydantic models for every shape of data passed between pipeline stages.
+INPUT:  plain values from connectors, dedup and the LLM response JSON
+OUTPUT: validated objects used by every later stage (clean, dedup, extract, ground, rank, digest)
+WHY:    one place defines the data; ONE flat extraction model because Meta's API
+        rejects discriminated unions ('oneOf' is not permitted).
+"""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
+
+Section = Literal["fundraising", "talent_move", "hiring", "spotlight", "irrelevant"]
+
+NULL_IF_NOT_STATED = "null if not stated in the source"
+
+
+class Source(BaseModel):
+    """One news source a connector fetches from (set in config.SOURCES)."""
+
+    name: str
+    kind: Literal["rss", "html"]
+    url: str
+
+
+class RawArticle(BaseModel):
+    """One item exactly as a connector fetched it, before cleaning."""
+
+    title: str
+    url: str
+    published_at: datetime | None
+    source_name: str
+    raw_html: str
+
+
+class Article(BaseModel):
+    """A cleaned article ready for dedup and extraction."""
+
+    id: str
+    title: str
+    url: str
+    normalized_url: str
+    published_at: AwareDatetime  # naive times would compare wrongly across sources
+    published_at_is_fallback: bool
+    source_name: str
+    clean_text: str
+
+
+class StoryCluster(BaseModel):
+    """Articles that dedup decided describe the same story."""
+
+    cluster_id: str
+    articles: list[Article]
+    primary_article_id: str
+
+    @field_validator("articles")
+    @classmethod
+    def articles_not_empty(cls, articles: list[Article]) -> list[Article]:
+        if not articles:
+            raise ValueError("a cluster needs at least one article")
+        return articles
+
+    def source_urls(self) -> list[str]:
+        """Unique normalized URLs (no tracking params), first-seen order (dict keeps order)."""
+        return list(dict.fromkeys(article.normalized_url for article in self.articles))
+
+
+# Exactly what the LLM returns. No defaults, so the JSON schema marks every field required.
+# (A comment, not a docstring: a class docstring would be sent to the LLM inside the schema.)
+class LLMExtraction(BaseModel):
+    section: Section
+    headline: str
+    summary: str
+    company: str | None = Field(description=NULL_IF_NOT_STATED)
+    round: str | None = Field(description=NULL_IF_NOT_STATED)
+    amount: str | None = Field(description=NULL_IF_NOT_STATED)
+    person: str | None = Field(description=NULL_IF_NOT_STATED)
+    previous_role: str | None = Field(description=NULL_IF_NOT_STATED)
+    new_role: str | None = Field(description=NULL_IF_NOT_STATED)
+    stage: str | None = Field(description=NULL_IF_NOT_STATED)
+    apply_or_source_url: str | None = Field(description=NULL_IF_NOT_STATED)
+    what_they_do: str | None = Field(description=NULL_IF_NOT_STATED)
+    why_it_matters: str | None = Field(description=NULL_IF_NOT_STATED)
+    irrelevant_reason: str | None = Field(description="only when section is irrelevant")
+    investors: list[str] = Field(description="empty if none stated in the source")
+    notable_roles: list[str]
+    source_urls: list[str] = Field(description="URLs copied from the provided sources")
+    evidence_quote: str = Field(description="short verbatim quote from the source")
+    confidence: float = Field(description="0 to 1")
+
+    # Plain validators, not Field(ge/le/min_length): those add minimum/maximum to the
+    # JSON schema, which Meta's strict schema subset may reject.
+    @field_validator(
+        "company",
+        "round",
+        "amount",
+        "person",
+        "previous_role",
+        "new_role",
+        "stage",
+        "apply_or_source_url",
+        "what_they_do",
+        "why_it_matters",
+        "irrelevant_reason",
+        mode="before",
+    )
+    @classmethod
+    def blank_fact_becomes_none(cls, value: object) -> object:
+        # A blank string would count as "found" in grounding; None means "not stated".
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("headline", "summary", "evidence_quote")
+    @classmethod
+    def required_text_not_blank(cls, text: str) -> str:
+        text = text.strip()
+        if not text:
+            raise ValueError("must not be blank")
+        return text
+
+    # Runs before source_urls_not_empty (same field, defined first), so blank URLs count as missing.
+    @field_validator("investors", "notable_roles", "source_urls")
+    @classmethod
+    def drop_blank_items(cls, items: list[str]) -> list[str]:
+        # DATA: [" Foo ", ""] -> ["Foo"]
+        stripped = [item.strip() for item in items]
+        return [item for item in stripped if item]
+
+    @field_validator("source_urls")
+    @classmethod
+    def source_urls_not_empty(cls, urls: list[str]) -> list[str]:
+        if not urls:
+            raise ValueError("source_urls must not be empty")
+        return urls
+
+    @field_validator("confidence")
+    @classmethod
+    def confidence_between_0_and_1(cls, confidence: float) -> float:
+        if not 0 <= confidence <= 1:
+            raise ValueError("confidence must be between 0 and 1")
+        return confidence
+
+
+class ExtractedItem(LLMExtraction):
+    """LLM answer plus pipeline bookkeeping (cluster link and grounding results)."""
+
+    cluster_id: str
+    article_ids: list[str]
+    needs_review: bool = False
+    grounding_score: float | None = None
+    checks: dict[str, dict] = Field(default_factory=dict)

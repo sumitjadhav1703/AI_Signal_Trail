@@ -22,3 +22,12 @@
 ## User decisions (2026-12-09)
 - RSS = Crunchbase News + EU-Startups (full text in feed, no page fetching). TechCrunch dropped (summary-only + robots grey zone).
 - One flat extraction model end to end (no union conversion).
+
+## Phase 0 review follow-ups
+- Real `LLMExtraction` (19 fields, arrays, number, nullable anyOf) parsed live on muse-ember-1.1 (632 in / 331 out tokens)
+  and muse-spark-1.3-contributor (632 in / 627 out). Smoke script now includes it.
+- `temperature=0` accepted on both models (live check).
+- Published source links = normalized URLs (no tracking params).
+- Smoke prompt without any URL -> model returned `source_urls=[]` -> `.parse()` raised pydantic `ValidationError`
+  locally (not an HTTP error). So llm.py must catch `ValidationError` (retry once with the error text) as well as
+  `APIStatusError`, and the prompt must list the cluster's URLs explicitly.

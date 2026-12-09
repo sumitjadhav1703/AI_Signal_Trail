@@ -8,9 +8,11 @@ WHY:    the API is new; we verify the exact call style before writing llm.py ins
 import logging
 from typing import Literal
 
-from openai import OpenAI
-from pydantic import BaseModel, Field
+from openai import APIStatusError, OpenAI
+from pydantic import BaseModel, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from newsdigest.models import LLMExtraction
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("smoke")
@@ -62,10 +64,17 @@ def try_parse(client: OpenAI, model: str, schema: type[BaseModel]) -> None:
             reasoning_effort="minimal",
             max_completion_tokens=2000,
         )
-        log.info("OK   %-28s %-12s parsed=%s", model, schema.__name__, resp.choices[0].message.parsed)
+        log.info(
+            "OK   %-28s %-12s parsed=%s", model, schema.__name__, resp.choices[0].message.parsed
+        )
         log.info("     usage=%s", resp.usage)
-    except Exception as err:  # smoke script: we want to see every failure type
-        log.info("FAIL %-28s %-12s %s: %s", model, schema.__name__, type(err).__name__, str(err)[:300])
+    except APIStatusError as err:
+        # Log only status + API message, never the raw body (401 bodies can echo part of the key).
+        message = err.message if err.status_code != 401 else "unauthorized"
+        log.info("FAIL %-28s %-12s HTTP %s: %s", model, schema.__name__, err.status_code, message)
+    except ValidationError as err:
+        # The API answered, but our own validators rejected the answer (e.g. empty source_urls).
+        log.info("INVALID %-25s %-12s %s", model, schema.__name__, err.errors()[0]["msg"])
 
 
 def main() -> None:
@@ -74,7 +83,7 @@ def main() -> None:
     ids = sorted(model.id for model in client.models.list())
     log.info("models: %s", ids)
     for model in ["muse-ember-1.1", "muse-spark-1.3-contributor"]:
-        for schema in [FlatItem, UnionWrapper]:
+        for schema in [FlatItem, UnionWrapper, LLMExtraction]:
             try_parse(client, model, schema)
 
 

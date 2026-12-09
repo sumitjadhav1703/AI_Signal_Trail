@@ -3,13 +3,13 @@
 Tick a box only with evidence (test name, command, or file). Reviewer reports any unticked MUST item of a finished phase.
 
 ## Phase 0 — Setup
-- [ ] git repo, .gitignore (.env, debug/, .venv, caches ignored)
-- [ ] CLAUDE.md, PROGRESS.md, .claude/agents/{tester,coder,reviewer}.md, docs/review_log.md
-- [ ] uv venv (Python 3.13), requirements.txt, requirements-dev.txt, pyproject.toml (ruff/mypy/pytest)
-- [ ] .env.example (no real key)
-- [ ] Feed URLs + robots.txt verified; one real fixture per source saved in tests/fixtures/
-- [ ] Meta API smoke test: models listed, structured-output call works, usage read; result written in README notes
-- [ ] config.py + models.py with tests (test_models)
+- [x] git repo, .gitignore (.env, debug/, .venv, caches ignored)
+- [x] CLAUDE.md, PROGRESS.md, .claude/agents/{tester,coder,reviewer}.md, docs/review_log.md
+- [x] uv venv (Python 3.13), requirements.txt, requirements-dev.txt, pyproject.toml (ruff/mypy/pytest)
+- [x] .env.example (no real key)
+- [x] Feed URLs + robots.txt verified; one real fixture per source saved in tests/fixtures/
+- [x] Meta API smoke test: models listed, structured-output call works, usage read; result in docs/decisions.md (copy into README in Phase 5)
+- [x] config.py + models.py with tests (79 passed: test_models, test_config; conftest env guard)
 
 ## Phase 1 — Ingestion (MUST)
 - [ ] RSS connector x2, HTML connector x1 (one failing source never kills the run)
