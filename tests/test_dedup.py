@@ -6,8 +6,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from newsdigest import config
-from newsdigest.dedup import cluster_articles, merge_exact_urls, shared_entities, similarity
+from newsdigest.connectors.base import fixture_get_text
+from newsdigest.dedup import (
+    cluster_articles,
+    merge_exact_urls,
+    shared_entities,
+    similarity,
+    title_subjects,
+)
 from newsdigest.models import Article, DedupResult
+from newsdigest.pipeline import ingest
 
 BASE_TIME = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 
@@ -515,3 +523,104 @@ def test_chaining_never_puts_a_and_c_together(seed: int) -> None:
 
     for members in memberships(cluster_articles(articles)):
         assert not {"chain-a", "chain-c"} <= members
+
+
+# --- title_subjects: only words that can name the company count -------------------------
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Helix Raises $50M", {"helix"}),
+        # Hyphenated words ("Nvidia-Backed", "Paris-based") describe, they never name the subject.
+        ("Nvidia-Backed Lambda Raises $480M Series D", {"lambda"}),
+        ("Paris-based Pigment secures €145 million", {"pigment"}),
+    ],
+)
+def test_title_subjects_exact(title: str, expected: set[str]) -> None:
+    assert title_subjects(title) == expected
+
+
+def test_title_subjects_drops_title_case_filler_words() -> None:
+    subjects = title_subjects("Robotics Startup Foo Lands $5M Seed Round")
+    assert "foo" in subjects
+    assert subjects.isdisjoint({"seed", "round", "lands"})
+
+
+# --- Different companies whose titles share filler words must stay apart -----------------
+
+# Both "Nvidia-backed" GPU clouds, different companies, amounts and rounds.
+LAMBDA_CB = make_article(
+    "lambda-cb",
+    "Nvidia-Backed Lambda Raises $480M Series D",
+    "Lambda, a GPU cloud provider backed by Nvidia, has raised $480 million in a Series D led by "
+    "Andra Capital and SGW.",
+    source_name="Crunchbase News",
+)
+NSCALE_EU = make_article(
+    "nscale-eu",
+    "Nvidia-backed Nscale raises $1.1 billion Series B to build AI data centres",
+    "London-based Nscale, a GPU cloud provider backed by Nvidia, has raised $1.1 billion in a "
+    "Series B led by Aker ASA.",
+    hours_later=6,
+    source_name="EU-Startups",
+)
+# Both "Seed Round" with the same lead investor, different companies.
+FOO_CB = make_article(
+    "foo-cb",
+    "Robotics Startup Foo Lands $5M Seed Round",
+    "Foo, a robotics startup, has raised a $5 million seed round led by Khosla Ventures.",
+    source_name="Crunchbase News",
+)
+BAR_EU = make_article(
+    "bar-eu",
+    "Dutch startup Bar raises €5 million Seed round for robot arms",
+    "Amsterdam-based Bar has raised €5 million in a seed round led by Khosla Ventures to build "
+    "robot arms.",
+    hours_later=4,
+    source_name="EU-Startups",
+)
+
+DIFFERENT_COMPANY_PAIRS = pytest.mark.parametrize(
+    ("a", "b"), [(LAMBDA_CB, NSCALE_EU), (FOO_CB, BAR_EU)], ids=["nvidia-backed", "seed-round"]
+)
+SAME_STORY_PAIRS = pytest.mark.parametrize(
+    ("a", "b"), [(KYUTAI_CB, KYUTAI_EU), (HELIX_CB, HELIX_OTHER)], ids=["kyutai", "helix"]
+)
+
+
+@DIFFERENT_COMPANY_PAIRS
+def test_different_companies_with_shared_title_words_stay_separate(a: Article, b: Article) -> None:
+    assert len(cluster_articles([a, b]).clusters) == 2
+
+
+# Production fits TF-IDF once over the whole run, so score the pairs inside a real run too.
+FIXTURE_FETCHED_AT = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)  # just after the newest fixture item
+
+
+@pytest.fixture(scope="module")
+def fixture_run_articles() -> list[Article]:
+    """The ~40 articles of the saved offline feeds, cleaned (ingested once per module)."""
+    articles = list(ingest(config.SOURCES, fixture_get_text, FIXTURE_FETCHED_AT).articles)
+    assert len(articles) >= 30, "offline fixtures should give a realistic run"
+    return articles
+
+
+def cluster_members_of(result: DedupResult, article_id: str) -> set[str]:
+    return next(members for members in memberships(result) if article_id in members)
+
+
+@DIFFERENT_COMPANY_PAIRS
+def test_different_companies_stay_separate_inside_a_realistic_run(
+    fixture_run_articles: list[Article], a: Article, b: Article
+) -> None:
+    a_cluster = cluster_members_of(cluster_articles(fixture_run_articles + [a, b]), a.id)
+    assert b.id not in a_cluster
+
+
+@SAME_STORY_PAIRS
+def test_same_story_still_merges_inside_a_realistic_run(
+    fixture_run_articles: list[Article], a: Article, b: Article
+) -> None:
+    a_cluster = cluster_members_of(cluster_articles(fixture_run_articles + [a, b]), a.id)
+    assert b.id in a_cluster

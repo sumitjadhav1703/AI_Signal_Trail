@@ -81,6 +81,12 @@ def test_clean_article_url_fields() -> None:
     assert article.normalized_url == normalize_url(url)
 
 
+def test_clean_article_strips_spaces_around_url() -> None:
+    article = clean_article(raw(url="  https://x.com/a  "), FETCHED_AT)
+    assert article is not None
+    assert article.url == "https://x.com/a"
+
+
 def test_clean_article_id_is_short_and_deterministic() -> None:
     a = clean_article(raw(url="https://a.com/story"), FETCHED_AT)
     b = clean_article(raw(url="https://a.com/story/?utm_source=x#c"), FETCHED_AT)  # same story

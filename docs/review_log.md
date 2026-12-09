@@ -55,3 +55,16 @@ No blockers. Baseline green (244 passed). CLI prints fetched / merged / clusters
 | m14 | minor | module-level dict/list constants | REJECTED: treated as constants, never mutated by pipeline code |
 | m15 | minor | live decode via response.text | REJECTED: not reproduced; offline encodings parse correctly |
 | — | process | CLAUDE.md dropped HTTP disk cache | Main agent decision under "less code": `--offline` fixtures serve as the dev cache. Reported to user. |
+
+## Phase 1 — reviewer round 2 (final round)
+Round-1 fixes confirmed (M1-M6, m1, m2, m8, m11 rerun with reviewer scripts). 277 passed.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| R2-M1 | major | Title-subject boost merges different companies sharing a non-name title word: "Nvidia-Backed Lambda" vs "Nvidia-backed Nscale" (0.82 in a 40-article run), "Foo Lands $5M Seed Round" vs "Bar raises €5M Seed round" (0.74) | FIXED: hyphenated title words never count as subjects; funding filler words (seed, round, lands, ...) added to stop list; both cases + Helix/Kyutai scored inside a realistic run as regression tests |
+| R2-m1 | minor | Tests score pairs with a 2-article TF-IDF fit; production fits per run (shifts 0.03-0.09) | FIXED for the key pairs: new tests score inside a realistic 40-article run |
+| R2-m2 | minor | DEDUP_MAX_CLUSTER_SIZE cannot trigger in production (complete-link + same-source -> max 1 article per source) | FIXED comment; cap kept as a cheap safety net if more sources are added |
+| R2-m3 | minor | No direct tests for title_subjects | FIXED |
+| R2-m4 | minor | clean_article stores unstripped URL | FIXED |
+| R2-m5 | minor | truly empty feed reported as fetch error | REJECTED: an empty startup-news feed is suspicious enough to surface |
+| R2-m6 | minor | future-date clamp has no clock tolerance | REJECTED: a few-seconds-fast clock only sets the fallback flag; no wrong ranking |
