@@ -1,8 +1,8 @@
 """
 WHAT: Settings from .env, the list of news sources, and model prices.
 INPUT:  environment variables / .env file (pydantic-settings)
-OUTPUT: Settings, SOURCES, fetch limits, LLM limits, PRICES_PER_MILLION — read by llm.py,
-        prompts.py, connectors, cleaning and stats.py
+OUTPUT: Settings, SOURCES, fetch limits, LLM limits, PRICES_PER_MILLION, grounding and rank
+        thresholds — read by llm.py, prompts.py, connectors, cleaning, grounding, rank, stats.py
 WHY:    all tunable values live here so no magic numbers hide in pipeline code.
 """
 
@@ -118,3 +118,35 @@ LLM_MAX_OUTPUT_TOKENS = 4000  # reasoning tokens count against it; a full answer
 LLM_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "llm"  # gitignored
 PRIMARY_TEXT_CHARS = 6000  # the main article: enough for the lead and the key facts
 OTHER_TEXT_CHARS = 1500  # other outlets: only their lead, they mostly repeat the facts
+
+# Grounding (Layer 1 code checks)
+MIN_QUOTE_CHARS = 20  # a shorter quote ("ac") appears almost anywhere and proves nothing
+GROUNDING_MIN_SCORE = 1.0  # one fact missing from the sources is enough to flag the item
+MIN_CONFIDENCE = 0.5  # LLM self-confidence is poorly calibrated: only a low value is a signal
+# Fields each section is useless without; a None one flags the item.
+REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "fundraising": ("company", "amount"),
+    "talent_move": ("person", "new_role"),
+    "hiring": ("company",),
+    "spotlight": ("company", "what_they_do"),
+}
+
+# Filter & rank
+MAX_AGE_DAYS = 7  # a weekly digest: older stories are no longer news
+SPOTLIGHT_MIN_SOURCES = 2  # a spotlight needs a rich story: 2+ outlets ...
+SPOTLIGHT_MIN_CHARS = 1500  # ... or one long primary article
+W_RECENCY = 1.0  # fresh news matters most
+RECENCY_HALF_LIFE_HOURS = 48  # a 2-day-old story gets half the recency points
+W_SOURCES = 0.5  # more independent outlets = bigger and better-confirmed story
+MAX_SOURCES_COUNTED = 3  # beyond 3 outlets a story is not more important
+W_GROUNDING = 0.5  # stories whose facts were all found in the sources rank higher
+# Small nudge only: funding and leadership moves are the headline news; job posts are plentiful.
+SECTION_WEIGHTS: dict[str, float] = {
+    "fundraising": 0.2,
+    "talent_move": 0.2,
+    "spotlight": 0.1,
+    "hiring": 0.0,
+}
+NEEDS_REVIEW_PENALTY = 0.5  # flagged items are demoted below verified ones, never dropped
+PER_SECTION_CAP = 5  # so one busy section cannot fill the whole edition
+TOP_N = 20  # a digest a reader can finish

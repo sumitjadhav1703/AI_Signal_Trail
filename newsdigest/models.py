@@ -65,6 +65,10 @@ class StoryCluster(BaseModel):
         """Unique normalized URLs (no tracking params), first-seen order (dict keeps order)."""
         return list(dict.fromkeys(article.normalized_url for article in self.articles))
 
+    def primary_article(self) -> Article:
+        """The article dedup chose as the main one (the longest text)."""
+        return next(article for article in self.articles if article.id == self.primary_article_id)
+
 
 class DedupResult(BaseModel):
     """Story clusters plus how many articles each dedup stage merged away."""
