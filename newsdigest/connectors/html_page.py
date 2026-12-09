@@ -1,0 +1,49 @@
+"""
+WHAT: Parse the Hacker News Jobs listing page into RawArticle items.
+INPUT:  str — jobs page HTML from a GetText function; Source — the HN Jobs source
+OUTPUT: list[RawArticle] — handed to cleaning.clean_article
+WHY:    the page has no feed; each job is a <tr class="athing"> row with the posting
+        time in the next row. The listing has no body, so the title is the text.
+"""
+
+from datetime import UTC, datetime
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup, Tag
+
+from newsdigest.models import RawArticle, Source
+
+
+def row_posted_at(row: Tag) -> datetime | None:
+    """Posting time from the next row: <span class="age" title="2026-12-08T12:02:17">."""
+    subtext_row = row.find_next_sibling("tr")
+    age = subtext_row.select_one("span.age") if subtext_row else None
+    if age is None:
+        return None
+    try:
+        posted_at = datetime.fromisoformat(str(age.get("title", "")))
+    except ValueError:
+        return None
+    return posted_at.replace(tzinfo=UTC)  # HN prints UTC without an offset
+
+
+def parse_hn_jobs(html: str, source: Source, max_items: int) -> list[RawArticle]:
+    soup = BeautifulSoup(html, "lxml")
+    articles = []
+    for row in soup.select("tr.athing"):
+        link = row.select_one("span.titleline > a")
+        if link is None:
+            continue
+        title = link.get_text(strip=True)
+        # DATA: HN-internal posts use relative links ("item?id=1") -> absolute URL
+        url = urljoin(source.url, str(link.get("href", "")))
+        articles.append(
+            RawArticle(
+                title=title,
+                url=url,
+                published_at=row_posted_at(row),
+                source_name=source.name,
+                raw_html=title,
+            )
+        )
+    return articles[:max_items]

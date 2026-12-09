@@ -1,10 +1,12 @@
 """
 WHAT: Settings from .env, the list of news sources, and model prices.
 INPUT:  environment variables / .env file (pydantic-settings)
-OUTPUT: Settings, SOURCES, PRICES_PER_MILLION — read by llm.py, connectors and stats.py
+OUTPUT: Settings, SOURCES, fetch limits, PRICES_PER_MILLION — read by llm.py, connectors,
+        cleaning and stats.py
 WHY:    all tunable values live here so no magic numbers hide in pipeline code.
 """
 
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import model_validator
@@ -35,6 +37,26 @@ SOURCES: list[Source] = [
     Source(name="EU-Startups", kind="rss", url="https://www.eu-startups.com/feed/"),
     Source(name="HN Jobs", kind="html", url="https://news.ycombinator.com/jobs"),
 ]
+
+# Offline mode reads these saved pages instead of the network (source URL -> file path).
+# Built from this file's location so it works from any working directory.
+FIXTURES_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
+OFFLINE_FIXTURES: dict[str, str] = {
+    "https://news.crunchbase.com/feed/": str(FIXTURES_DIR / "crunchbase.xml"),
+    "https://www.eu-startups.com/feed/": str(FIXTURES_DIR / "eu_startups.xml"),
+    "https://news.ycombinator.com/jobs": str(FIXTURES_DIR / "hn_jobs.html"),
+}
+
+# Fetching
+MAX_ARTICLES_PER_SOURCE = 20  # keeps a run fast and the LLM bill small
+USER_AGENT = "newsdigest/0.1 (startup news digest bot)"
+HTTP_TIMEOUT_SECONDS = 10.0
+HTTP_ATTEMPTS = 3  # first try + 2 retries
+HTTP_RETRY_WAIT_SECONDS = 2.0
+
+# Cleaning
+FALLBACK_TITLE_CHARS = 80  # an untitled article gets the start of its text as title
+ARTICLE_ID_LENGTH = 12  # hex chars of sha1: short, and a clash among a few hundred URLs is unlikely
 
 # ESTIMATE: USD per 1 million tokens, used only for the run cost in stats.
 PRICES_PER_MILLION: dict[str, dict[str, float]] = {

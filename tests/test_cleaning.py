@@ -1,5 +1,6 @@
 """Tests for newsdigest/cleaning.py: HTML -> clean text, and RawArticle -> Article (or None)."""
 
+import logging
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -187,3 +188,11 @@ def test_weird_html_does_not_crash(raw_html: str) -> None:
     assert article is not None
     assert article.clean_text.strip()
     assert "<" not in article.clean_text
+
+
+def test_plain_text_input_logs_no_errors(caplog: pytest.LogCaptureFixture) -> None:
+    """Regression: HN job titles are plain text; trafilatura logged 'empty HTML tree' errors."""
+    with caplog.at_level(logging.WARNING):
+        result = clean_text("QuestDB (YC S20) Is Hiring a Core Database Engineer")
+    assert result == "QuestDB (YC S20) Is Hiring a Core Database Engineer"
+    assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
