@@ -547,6 +547,14 @@ def test_title_subjects_drops_title_case_filler_words() -> None:
     assert subjects.isdisjoint({"seed", "round", "lands"})
 
 
+def test_company_suffixes_labs_and_industries_are_filler() -> None:
+    # "Labs" / "Industries" end many company names; sharing one says nothing about the subject.
+    assert {"labs", "industries"} <= config.DEDUP_TITLE_STOP_WORDS
+    trame = title_subjects("Trame Labs secures €3.6 million")
+    mistral = title_subjects("Mistral Labs raises €5 million")
+    assert trame & mistral == set()
+
+
 # --- Different companies whose titles share filler words must stay apart -----------------
 
 # Both "Nvidia-backed" GPU clouds, different companies, amounts and rounds.
