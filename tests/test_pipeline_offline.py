@@ -12,8 +12,9 @@ from newsdigest import cli, config
 from newsdigest.cli import app
 from newsdigest.connectors.base import fixture_get_text
 from newsdigest.fake_llm import FakeLLM, offline_verifier_llm
-from newsdigest.models import Article, StoryCluster
+from newsdigest.models import Article, Edition, StoryCluster
 from newsdigest.pipeline import ingest, run_pipeline
+from newsdigest.storage import latest_edition
 
 FETCHED_AT = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 SOURCE_NAMES = [source.name for source in config.SOURCES]
@@ -141,6 +142,20 @@ def test_run_pipeline_until_dedup_is_repeatable(tmp_path: Path) -> None:
 # --- CLI ------------------------------------------------------------------------------
 
 
+def full_run_args(tmp_path: Path) -> list[str]:
+    """A full offline run that writes its debug, edition and db files only under tmp_path."""
+    return [
+        "run",
+        "--offline",
+        "--debug-dir",
+        str(tmp_path),
+        "--out-dir",
+        str(tmp_path / "out"),
+        "--db",
+        str(tmp_path / "e.db"),
+    ]
+
+
 def test_cli_offline_until_dedup_prints_banner_and_counts(tmp_path: Path) -> None:
     result = CliRunner().invoke(
         app, ["run", "--offline", "--until", "dedup", "--debug-dir", str(tmp_path)]
@@ -156,7 +171,7 @@ def test_cli_offline_until_dedup_prints_banner_and_counts(tmp_path: Path) -> Non
 
 
 def test_cli_offline_full_run_prints_counts_and_publishes(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
 
     assert result.exit_code == 0, result.output
     assert "OFFLINE / FAKE LLM" in result.output
@@ -173,7 +188,7 @@ def test_cli_offline_full_run_prints_counts_and_publishes(tmp_path: Path) -> Non
 
 
 def test_cli_offline_full_run_prints_verify_flags_added(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
 
     assert result.exit_code == 0, result.output
     grounded = read_json_list(tmp_path / "04_grounded.json")
@@ -202,7 +217,7 @@ def test_cli_warns_when_every_verifier_call_failed(
 ) -> None:
     # A full outage: every item is kept at its Layer 1 status, so the run must say so.
     monkeypatch.setattr(cli, "offline_verifier_llm", lambda: FakeLLM({}, None))
-    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
 
     assert result.exit_code == 0, result.output
     assert "verifier failures: 0" not in result.output.lower()  # calls were made and failed
@@ -216,14 +231,14 @@ def test_cli_does_not_warn_when_some_verifier_calls_worked(
     first_url = next(iter(recorded))
     only_one = FakeLLM({first_url: recorded[first_url]}, None)  # the other items fail
     monkeypatch.setattr(cli, "offline_verifier_llm", lambda: only_one)
-    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
 
     assert result.exit_code == 0, result.output
     assert verifier_warning_lines(result.output) == []
 
 
 def test_cli_normal_offline_run_has_no_verifier_warning(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
 
     assert result.exit_code == 0, result.output
     assert verifier_warning_lines(result.output) == []
@@ -274,3 +289,30 @@ def test_source_with_zero_parsed_items_is_a_fetch_error() -> None:
     assert "0 items" in result.stats.fetch_errors[broken.name]
     assert broken.name not in result.stats.articles_fetched
     assert broken.name not in {article.source_name for article in result.articles}
+
+
+def test_cli_full_run_writes_edition_files_and_saves_to_db(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    out_dir = tmp_path / "out"
+    markdown = (out_dir / "edition.md").read_text(encoding="utf-8")
+    edition = Edition.model_validate_json((out_dir / "edition.json").read_text(encoding="utf-8"))
+    assert markdown.startswith("# Startup News Digest")
+    assert edition.mode == "offline"
+    stored = latest_edition(tmp_path / "e.db")
+    assert stored is not None
+    assert stored.edition == edition
+    assert stored.markdown == markdown
+    output = result.output.lower()
+    assert "cost" in output
+    assert "runtime" in output
+
+
+def test_cli_until_ground_writes_no_edition_and_no_db(tmp_path: Path) -> None:
+    args = [*full_run_args(tmp_path), "--until", "ground"]
+    result = CliRunner().invoke(app, args)
+
+    assert result.exit_code == 0, result.output
+    assert not (tmp_path / "out").exists()
+    assert not (tmp_path / "e.db").exists()
