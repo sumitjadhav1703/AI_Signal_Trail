@@ -8,19 +8,16 @@ WHY:    one retry fixes most invalid answers; after that the cluster is skipped,
 
 import logging
 
-from openai import LengthFinishReasonError
-from pydantic import ValidationError
-
-from newsdigest.llm import LLMResponse, StructuredLLM
+from newsdigest.llm import StructuredLLM
+from newsdigest.llm_calls import ask_with_one_retry
 from newsdigest.models import (
     ExtractedItem,
     ExtractResult,
     LLMExtraction,
-    LLMUsage,
     RunStats,
     StoryCluster,
 )
-from newsdigest.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_retry_prompt, build_user_prompt
+from newsdigest.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +46,7 @@ def extract_cluster(
     """One cluster -> one item, or None (logged) when the LLM fails."""
     user = build_user_prompt(cluster)
     try:
-        response = ask_with_one_retry(llm, user, stats)
+        response = ask_with_one_retry(llm, SYSTEM_PROMPT, user, LLMExtraction, EXTRACT_ROLE, stats)
     except Exception as error:
         # Deliberately broad: this is the run boundary. A twice-invalid answer, a refusal, a
         # down API or anything else unexpected skips this one cluster instead of crashing the run.
@@ -65,36 +62,3 @@ def extract_cluster(
         cluster_id=cluster.cluster_id,
         article_ids=[article.id for article in cluster.articles],
     )
-
-
-def ask_with_one_retry(
-    llm: StructuredLLM, user: str, stats: RunStats
-) -> LLMResponse[LLMExtraction]:
-    try:
-        return ask(llm, user, stats)
-    except (ValidationError, LengthFinishReasonError) as error:
-        # Only a bad answer is worth retrying, with the error so the model can fix it.
-        # Other errors (API down, a refusal) propagate: retrying them now would fail again.
-        logger.info("invalid answer, retrying once: %s", error)
-        return ask(llm, build_retry_prompt(user, str(error)), stats)
-
-
-def ask(llm: StructuredLLM, user: str, stats: RunStats) -> LLMResponse[LLMExtraction]:
-    """One LLM attempt; counts real API calls and cache hits, sums usage of the answers."""
-    try:
-        response = llm.extract_structured(SYSTEM_PROMPT, user, LLMExtraction)
-    except Exception:
-        # A failed attempt (invalid answer, refusal, API error) was still a real API call.
-        count_api_call(stats)
-        raise
-    if response.from_cache:
-        stats.llm_cache_hits += 1
-    else:
-        count_api_call(stats)
-    total = stats.llm_usage.get(EXTRACT_ROLE, LLMUsage())
-    stats.llm_usage[EXTRACT_ROLE] = total.add(response.usage)
-    return response
-
-
-def count_api_call(stats: RunStats) -> None:
-    stats.llm_calls[EXTRACT_ROLE] = stats.llm_calls.get(EXTRACT_ROLE, 0) + 1

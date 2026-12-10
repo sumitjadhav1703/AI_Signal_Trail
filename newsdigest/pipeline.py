@@ -1,7 +1,8 @@
 """
-WHAT: Run the pipeline stages in order: fetch -> clean -> dedup -> extract -> ground -> rank.
-INPUT:  GetText (fixture_get_text offline, http_get_text live), a StructuredLLM (FakeLLM
-        offline, MetaLLM live), debug dir, fetch time, and the last stage to run
+WHAT: Run the pipeline stages in order:
+      fetch -> clean -> dedup -> extract -> ground -> verify -> rank.
+INPUT:  GetText (fixture_get_text offline, http_get_text live), extractor and verifier
+        StructuredLLMs (FakeLLM offline, MetaLLM live), debug dir, fetch time, the last stage
 OUTPUT: PipelineResult (RunStats + ranked items) — printed by cli.py; debug/*.json per stage
 WHY:    one plain linear function is easy to read and debug; each stage dumps its output
         so any published line can be traced back to its source article.
@@ -26,6 +27,7 @@ from newsdigest.grounding import ground_all
 from newsdigest.llm import StructuredLLM
 from newsdigest.models import (
     Article,
+    ExtractedItem,
     IngestResult,
     PipelineResult,
     RunStats,
@@ -33,10 +35,11 @@ from newsdigest.models import (
     StoryCluster,
 )
 from newsdigest.rank import filter_and_rank
+from newsdigest.verify_llm import verify_all
 
 logger = logging.getLogger(__name__)
 
-Stage = Literal["dedup", "extract", "ground", "rank"]  # the last stage a run executes
+Stage = Literal["dedup", "extract", "ground", "verify", "rank"]  # the last stage a run executes
 
 
 def ingest(sources: list[Source], get_text: GetText, fetched_at: datetime) -> IngestResult:
@@ -75,6 +78,7 @@ def write_debug_json(path: Path, items: Sequence[BaseModel]) -> None:
 def run_pipeline(
     get_text: GetText,
     llm: StructuredLLM,
+    verifier: StructuredLLM,
     debug_dir: Path,
     fetched_at: datetime,
     until: Stage = "rank",
@@ -97,16 +101,27 @@ def run_pipeline(
 
     clusters_by_id = {cluster.cluster_id: cluster for cluster in clusters}
     grounded = ground_all(extracted, clusters_by_id)
-    stats.needs_review = sum(item.needs_review for item in grounded if item.section != "irrelevant")
+    stats.needs_review = count_needs_review(grounded)
     write_debug_json(debug_dir / "04_grounded.json", grounded)
     if until == "ground":
         return PipelineResult(stats=stats, ranked=[])
 
+    verified = verify_all(grounded, clusters_by_id, verifier, stats)
+    stats.needs_review = count_needs_review(verified)  # now with the Layer 2 flags
+    write_debug_json(debug_dir / "04b_verified.json", verified)
+    if until == "verify":
+        return PipelineResult(stats=stats, ranked=[])
+
     # "now" = fetch time, not the wall clock, so offline runs give the same result every day.
-    ranked = filter_and_rank(grounded, clusters_by_id, fetched_at)
+    ranked = filter_and_rank(verified, clusters_by_id, fetched_at)
     stats.items_published = len(ranked)
     write_debug_json(debug_dir / "05_ranked.json", ranked)
     return PipelineResult(stats=stats, ranked=ranked)
+
+
+def count_needs_review(items: list[ExtractedItem]) -> int:
+    """Flagged items that could be published (irrelevant ones are dropped anyway)."""
+    return sum(item.needs_review for item in items if item.section != "irrelevant")
 
 
 def dedup_articles(articles: list[Article], stats: RunStats) -> list[StoryCluster]:

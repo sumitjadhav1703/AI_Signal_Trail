@@ -16,10 +16,11 @@ import typer
 from newsdigest import config
 from newsdigest.config import Settings
 from newsdigest.connectors.base import fixture_get_text, http_get_text
-from newsdigest.fake_llm import offline_llm
+from newsdigest.fake_llm import offline_llm, offline_verifier_llm
 from newsdigest.llm import MetaLLM
-from newsdigest.models import RunStats
+from newsdigest.models import LLMUsage, RunStats
 from newsdigest.pipeline import Stage, run_pipeline
+from newsdigest.verify_llm import VERIFY_ROLE
 
 app = typer.Typer()
 
@@ -39,12 +40,20 @@ def print_stats(stats: RunStats) -> None:
     typer.echo(f"Clusters: {stats.clusters}")
     typer.echo(f"Extracted: {stats.items_extracted}")
     typer.echo(f"Irrelevant: {stats.irrelevant_dropped}")
+    typer.echo(f"Verify flags added: {stats.verify_flags_added}")
+    typer.echo(f"Verifier failures: {stats.verify_failures}")
     typer.echo(f"Needs review: {stats.needs_review}")
     typer.echo(f"Published: {stats.items_published}")
+    # Calls and tokens of both roles (extract + verify), then the verifier's share.
     typer.echo(f"LLM calls: {sum(stats.llm_calls.values())} (cache hits: {stats.llm_cache_hits})")
     tokens_in = sum(usage.input_tokens for usage in stats.llm_usage.values())
     tokens_out = sum(usage.output_tokens for usage in stats.llm_usage.values())
     typer.echo(f"Tokens in/out: {tokens_in} / {tokens_out}")
+    verify_usage = stats.llm_usage.get(VERIFY_ROLE, LLMUsage())
+    typer.echo(
+        f"Verifier {stats.verifier_model}: {stats.llm_calls.get(VERIFY_ROLE, 0)} calls, "
+        f"tokens in/out {verify_usage.input_tokens} / {verify_usage.output_tokens}"
+    )
 
 
 @app.command()
@@ -58,17 +67,23 @@ def run(
         "debug"
     ),
 ) -> None:
-    """Fetch, clean, dedup, extract, ground and rank the news."""
+    """Fetch, clean, dedup, extract, ground, verify and rank the news."""
     logging.basicConfig(level=logging.INFO)
     if offline:
         typer.echo("OFFLINE / FAKE LLM")
         result = run_pipeline(
-            fixture_get_text, offline_llm(), debug_dir, config.OFFLINE_FETCHED_AT, until
+            fixture_get_text,
+            offline_llm(),
+            offline_verifier_llm(),
+            debug_dir,
+            config.OFFLINE_FETCHED_AT,
+            until,
         )
     else:
         settings = Settings()
         llm = MetaLLM(settings, settings.llm_model, config.LLM_CACHE_DIR)
-        result = run_pipeline(http_get_text, llm, debug_dir, datetime.now(UTC), until)
+        verifier = MetaLLM(settings, settings.verifier_model, config.LLM_CACHE_DIR)
+        result = run_pipeline(http_get_text, llm, verifier, debug_dir, datetime.now(UTC), until)
     print_stats(result.stats)
     typer.echo(f"Debug files: {debug_dir}")
 

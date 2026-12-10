@@ -113,6 +113,9 @@ class RunStats(BaseModel):
     needs_review: int = 0
     items_published: int = 0
     prompt_version: str = ""  # which SYSTEM_PROMPT produced the items, to compare runs
+    verifier_model: str = ""  # Layer 2 model, shown next to its token usage
+    verify_flags_added: int = 0  # items Layer 1 passed and the verifier flagged
+    verify_failures: int = 0  # items the verifier could not check (kept at their Layer 1 status)
 
 
 class IngestResult(BaseModel):
@@ -225,11 +228,37 @@ class CodeCheck(BaseModel):
     reasons: list[str]
 
 
+Verdict = Literal["supported", "unsupported", "unclear"]
+
+
+# What the verifier LLM returns for one claim. A comment, not a docstring (sent in the schema).
+class ClaimVerdict(BaseModel):
+    claim: str
+    verdict: Verdict
+    reason: str
+    evidence_quote: str
+
+
+# The whole verifier answer: one verdict per claim. Flat, no unions (Meta rejects 'oneOf').
+class VerifierAnswer(BaseModel):
+    verdicts: list[ClaimVerdict]
+
+
+class LLMCheck(BaseModel):
+    """Layer 2 result (second LLM), stored on the item next to the Layer 1 CodeCheck."""
+
+    model: str
+    verdicts: list[ClaimVerdict]  # the verifier's answer as given
+    flagged_claims: list[str]  # claims that ended unsupported or unclear
+    reasons: list[str]
+    skipped_reason: str | None  # why no verdict was used (skipped or failed); None = checked
+
+
 class ItemChecks(BaseModel):
-    """All checks run on one item: code grounding now, LLM verifier in Phase 2b."""
+    """All checks run on one item: Layer 1 code grounding and the Layer 2 LLM verifier."""
 
     code: CodeCheck | None = None
-    llm: dict[str, object] | None = None  # typed when the verifier exists
+    llm: LLMCheck | None = None
 
 
 class ExtractedItem(LLMExtraction):

@@ -1,8 +1,9 @@
 """
 WHAT: Settings from .env, the list of news sources, and model prices.
 INPUT:  environment variables / .env file (pydantic-settings)
-OUTPUT: Settings, SOURCES, fetch limits, LLM limits, PRICES_PER_MILLION, grounding and rank
-        thresholds — read by llm.py, prompts.py, connectors, cleaning, grounding, rank, stats.py
+OUTPUT: Settings, SOURCES, fetch limits, LLM limits, PRICES_PER_MILLION, grounding, verifier
+        and rank thresholds — read by llm.py, prompts.py, connectors, cleaning, grounding, rank,
+        stats.py
 WHY:    all tunable values live here so no magic numbers hide in pipeline code.
 """
 
@@ -49,6 +50,8 @@ OFFLINE_FIXTURES: dict[str, str] = {
 }
 # Recorded real LLM answers for the fixture clusters (primary article URL -> JSON).
 OFFLINE_LLM_RESPONSES = FIXTURES_DIR / "llm_responses.json"
+# Recorded real verifier answers for the same clusters (primary article URL -> JSON).
+OFFLINE_VERIFIER_RESPONSES = FIXTURES_DIR / "verifier_responses.json"
 # Offline fixtures are frozen in time: the recorded answers are keyed to clusters built at
 # this time, and the wall clock would age the fixtures out of MAX_AGE_DAYS.
 OFFLINE_FETCHED_AT = datetime(2026, 12, 10, 9, tzinfo=UTC)
@@ -139,6 +142,10 @@ REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "hiring": ("company",),
     "spotlight": ("company", "what_they_do"),
 }
+
+# Layer 2 LLM verifier
+# Enough sentences to hold every claim of one story; more only adds tokens the verifier must read.
+VERIFY_MAX_SNIPPETS = 12
 
 # Filter & rank
 MAX_AGE_DAYS = 7  # a weekly digest: older stories are no longer news
