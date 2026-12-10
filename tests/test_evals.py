@@ -878,3 +878,21 @@ def test_pipeline_never_imports_evals() -> None:
         if import_evals.search(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+def test_misattributed_amount_never_picks_the_same_money_in_another_currency(
+    real_cards: list[Card],
+) -> None:
+    # helloBill: "€4.1 million (£3.5 million)": the £ figure is the SAME round.
+    for card in real_cards:
+        result = misattributed_amount(card, real_cards)
+        if result is not None and result.item.amount is not None:
+            assert result.item.amount not in card.item.evidence_quote, card.item.company
+
+
+def test_seeking_always_rewrites_the_cards_own_sentence(real_cards: list[Card]) -> None:
+    # helloBill: only another company's sentence changed, so the card stayed true.
+    for card in real_cards:
+        result = seeking(card, real_cards)
+        if result is not None:
+            assert result.item.evidence_quote != card.item.evidence_quote, card.item.company

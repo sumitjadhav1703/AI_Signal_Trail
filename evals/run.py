@@ -189,12 +189,13 @@ def interpretation_section() -> list[str]:
         "- In the pipeline Layer 2 skips items Layer 1 already flagged, so for the literal kinds "
         '"either" equals "code". Layer 2\'s own value shows on `seeking` and '
         "`misattributed_amount`: every word is in the text, only the meaning is wrong.",
-        f"- Dedup: {config.DEDUP_THRESHOLD:.2f} is the strict end of the F1 plateau "
-        "(0.40-0.75 after the labs/industries stop-word fix); kept for precision, per the "
-        "Phase 1 near-miss table (different-story pairs up to 0.70). 0.30-0.35 also catch "
-        "pair 4, but this set has few hard negatives to show what they cost.",
-        "- Pair 6 (Citizens of Soil, two different rounds) scores 0.83: the time-window gate, "
-        "not the score, keeps it from a false merge.",
+        f"- Dedup: this set does NOT justify {config.DEDUP_THRESHOLD:.2f} on its own. Every "
+        "negative the score decides is easy, so precision is 1.00 at every threshold and the best "
+        "F1 here comes from a lower threshold. The production value is kept because of the Phase 1 "
+        "near-miss table (same company, different event, scores up to 0.70; docs/decisions.md).",
+        "- Pair 6 (Citizens of Soil, two different rounds) scores above the threshold: the "
+        "time-window gate, not the score, keeps it from a false merge. It is the only hard "
+        "negative here.",
     ]
 
 

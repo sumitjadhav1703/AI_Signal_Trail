@@ -47,10 +47,12 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - Known gap (demo): real feeds today have 0 cross-outlet duplicates, 0 talent moves, 0 multi-source spotlights. Offline demo shows the marked Dotfile needs-review card.
 
 ## Phase 4 — Small evals (SHOULD)
-- [ ] dedup pairs labelled by USER; P/R/F1 threshold sweep
-- [ ] seeded-error catch rate (code only / LLM only / both) + false-flag rate
+- [x] dedup pairs MODEL-labelled (Claude Opus annotator, user decision; prompt + input in evals/dedup/); P/R/F1 threshold sweep: at 0.75 P 1.00 / R 0.80 / F1 0.89 (16 pairs, evals/report.md); set too easy to pick the threshold — 0.75 kept from the Phase 1 near-miss table
+- [x] seeded-error catch rate (code / LLM / either) + false-flag rate, LIVE verifier muse-spark-1.3-contributor: literal kinds caught 100% by both layers; misattributed_amount code 0/8, LLM 8/8; seeking code 0/8, LLM 8/8; false flags 0/26 (evals/report.md; tests/test_evals.py, 844 passed)
+- [x] eval found + fixed a production dedup bug: "labs"/"industries" gave a false title-subject boost (test_company_suffixes_labs_and_industries_are_filler)
 
 ## Phase 5 — Polish (MUST)
+- [ ] README: evals section (numbers + limits from evals/report.md, model labels)
 - [ ] README: verifier is fail-open (a verifier failure keeps the Layer 1 status; counted + CLI WARNING when every call fails); cost excludes tokens of invalid answers
 - [ ] README: overview + data flow, setup, .env, --offline, dedup + trade-off, two-layer check + limits, schema, curl examples, stats example, limitations, future work, dependency reasons, why OpenAI SDK not LangChain
 - [ ] ruff + mypy clean, pytest green with no keys

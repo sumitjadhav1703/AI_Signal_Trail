@@ -129,6 +129,8 @@ def misattributed_amount(card: Card, cards: list[Card]) -> Card | None:
         return None  # no parsable amount: "another" amount cannot be told apart
     for match in AMOUNT.finditer(cluster_text(card.cluster)):
         # DATA: "$40 million" -> {"$40000000"}, compared with the card's own amounts
+        if match[0] in card.item.evidence_quote:
+            continue  # the card's own sentence: a bracketed conversion of the same round
         if money_amounts(match[0]).isdisjoint(money_amounts(amount)):
             return with_item(card, amount=match[0])
     return None
@@ -201,7 +203,9 @@ def seeking(card: Card, cards: list[Card]) -> Card | None:
         return None  # done wording the map missed: the verifier would get the answer free
     cluster = card.cluster.model_copy(update={"articles": [article for article, _ in changed]})
     # The extractor would have quoted the changed text, so the quote follows it.
-    quote, _ = to_planned(card.item.evidence_quote)
+    quote, quote_count = to_planned(card.item.evidence_quote)
+    if quote_count == 0:
+        return None  # the card's own sentence has no done verb: the card would still be true
     return Card(item=card.item.model_copy(update={"evidence_quote": quote}), cluster=cluster)
 
 

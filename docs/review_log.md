@@ -160,3 +160,15 @@ No blockers. 802 passed; scope clean; one TF-IDF fit verified equivalent to a pe
 | m7 | minor | llm_failed via message-prefix string | FIXED: from RunStats.verify_failures |
 | m8 | minor | tests that cannot fail (monotone recall, fixed counts) | REJECTED except DONE_VERBS (replaced by the LEAK test): cheap regression guards |
 | variety | minor | swapped_company always "Bild AI"; fixed investor/role | FIXED: company taken from the next card (rotating); fixed investor/role noted in report |
+
+## Phase 4 — reviewer round 2 (last)
+Round-1 FIXED rows confirmed (M2, m1, m3, m5, m6, m7, variety, labels storage). LIVE report prose matches tables.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M-A | major | `seeking` on helloBill was a no-op: the card's own sentence has no done verb, only another company's sentence changed; verifier rightly said supported (8/9 was really 8/8) | FIXED: seeking returns None when the evidence quote is not rewritten; test_seeking_always_rewrites_the_cards_own_sentence. Live: 8/8 |
+| M-B | major | `misattributed_amount` on helloBill picked "£3.5 million", the bracketed conversion of the same round (card still true) | FIXED: skip mentions inside the card's evidence quote (now picks another company's €920.6k); test_misattributed_amount_never_picks_the_same_money_in_another_currency. Live: 8/8 |
+| report | major | report did not explain the two helloBill "misses" | FIXED by M-A/M-B (no misses left); re-run live and committed |
+| m-A | minor | threshold wording too soft: set has only easy score-decided negatives, best F1 is at 0.30-0.35; hard-coded "0.40-0.75" and "0.83" go stale | FIXED: report says the set does NOT justify the threshold, 0.75 kept from the Phase 1 near-miss table; hard-coded range/score removed |
+| m-B | minor | test LEAK regex near-copy of code LEAK, so leak asserts cannot fail; shared blind spot | REJECTED (partly): the TITLE_LEAK, n>=6 and code_flag asserts still bite, and the new "card's own sentence rewritten" test covers the blind spot that let helloBill through; a fully independent detector would need an LLM judge (out of scope) |
+| m-C | minor | evals/report.md untracked; correct_cards built twice | FIXED: committed from the live run. Double build REJECTED: deterministic, offline, < 1 s |
