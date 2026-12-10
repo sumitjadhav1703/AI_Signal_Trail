@@ -129,8 +129,11 @@ def test_full_run_ranking_order_and_caps(full_run: tuple[PipelineResult, Path]) 
     assert flags == sorted(flags)  # every verified item before every flagged one
     assert verified == sorted(verified, reverse=True)
     assert flagged == sorted(flagged, reverse=True)
-    sections = Counter(entry.item.section for entry in result.ranked)
-    assert max(sections.values()) <= config.PER_SECTION_CAP
+    # Each section: up to PER_SECTION_CAP verified + up to FLAGGED_PER_SECTION_CAP flagged.
+    per_group = Counter((entry.item.section, entry.item.needs_review) for entry in result.ranked)
+    for (_, needs_review), count in per_group.items():
+        cap = config.FLAGGED_PER_SECTION_CAP if needs_review else config.PER_SECTION_CAP
+        assert count <= cap
     assert len(result.ranked) <= config.TOP_N
 
 

@@ -7,7 +7,6 @@ WHY:    pure functions over RunStats, so the cost formula is tested without any 
 """
 
 import logging
-from functools import reduce
 
 from newsdigest import config
 from newsdigest.extract import EXTRACT_ROLE
@@ -17,12 +16,8 @@ from newsdigest.verify_llm import VERIFY_ROLE
 logger = logging.getLogger(__name__)
 
 
-def role_cost_usd(model: str, usage: LLMUsage) -> float:
-    """Cost of one role's tokens; an unpriced model (e.g. "fake-llm") costs 0."""
-    price = config.PRICES_PER_MILLION.get(model)
-    if price is None:
-        logger.info("No price for model %r: its tokens are counted as free", model)
-        return 0.0
+def role_cost_usd(price: dict[str, float], usage: LLMUsage) -> float:
+    """Cost of one role's tokens at one model's prices."""
     # OpenAI-style input_tokens already include the cached ones, so subtract them once.
     uncached = usage.input_tokens - usage.cached_input_tokens
     cost = (
@@ -34,17 +29,31 @@ def role_cost_usd(model: str, usage: LLMUsage) -> float:
 
 
 def estimate_cost_usd(stats: RunStats) -> float:
-    """Sum of each role's cost, priced with the model that role really used."""
+    """Sum of each role's cost, priced with the model that role really used.
+    An unpriced model (e.g. "fake-llm") costs 0 and is named in one log line."""
     model_by_role = {EXTRACT_ROLE: stats.extractor_model, VERIFY_ROLE: stats.verifier_model}
     total = 0.0
+    unpriced: list[str] = []
     for role, usage in stats.llm_usage.items():
-        total += role_cost_usd(model_by_role.get(role, ""), usage)
+        model = model_by_role.get(role, "")
+        price = config.PRICES_PER_MILLION.get(model)
+        if price is None:
+            unpriced.append(model)
+        else:
+            total += role_cost_usd(price, usage)
+    if unpriced:
+        # dict.fromkeys drops repeats but keeps order: one model used twice is named once.
+        names = ", ".join(repr(model) for model in dict.fromkeys(unpriced))
+        logger.info("No price for model(s) %s: their tokens are counted as free", names)
     return round(total, config.COST_DECIMALS)
 
 
 def total_usage(stats: RunStats) -> LLMUsage:
     """Tokens of both roles (extract + verify) added together."""
-    return reduce(LLMUsage.add, stats.llm_usage.values(), LLMUsage())
+    total = LLMUsage()
+    for usage in stats.llm_usage.values():
+        total = total.add(usage)
+    return total
 
 
 def format_cost(cost: float) -> str:

@@ -285,6 +285,8 @@ class RankedItem(BaseModel):
     item: ExtractedItem
     score: float
     published_at: AwareDatetime  # newest article in the cluster
+    # True when any article had no date and got the fetch time instead.
+    published_at_is_estimate: bool = False
     source_names: list[str]  # unique, from the cluster
 
 
@@ -311,6 +313,7 @@ class EditionItem(BaseModel):
     headline: str
     summary: str
     published_at: AwareDatetime
+    published_at_is_estimate: bool  # shown as "(date estimated)" in edition.md
     source_names: list[str]
     source_urls: list[str]
     company: str | None

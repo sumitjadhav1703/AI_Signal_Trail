@@ -49,14 +49,21 @@ def score(item: ExtractedItem, cluster: StoryCluster, now: datetime) -> float:
     )
 
 
+def section_cap(entry: RankedItem) -> int:
+    return config.FLAGGED_PER_SECTION_CAP if entry.item.needs_review else config.PER_SECTION_CAP
+
+
 def apply_caps(ranked: list[RankedItem]) -> list[RankedItem]:
-    """Best first: at most PER_SECTION_CAP per section, then TOP_N overall."""
+    """Best first: per section up to PER_SECTION_CAP verified and FLAGGED_PER_SECTION_CAP
+    flagged items, then TOP_N overall."""
     kept: list[RankedItem] = []
-    kept_per_section: Counter[str] = Counter()
+    # Counted per (section, flagged), so flagged items never use up verified slots.
+    kept_per_group: Counter[tuple[str, bool]] = Counter()
     for entry in ranked:
-        if kept_per_section[entry.item.section] < config.PER_SECTION_CAP:
+        group = (entry.item.section, entry.item.needs_review)
+        if kept_per_group[group] < section_cap(entry):
             kept.append(entry)
-            kept_per_section[entry.item.section] += 1
+            kept_per_group[group] += 1
     return kept[: config.TOP_N]
 
 
@@ -74,11 +81,14 @@ def filter_and_rank(
                 item=item,
                 score=score(item, cluster, now),
                 published_at=newest_published_at(cluster),
+                published_at_is_estimate=any(
+                    article.published_at_is_fallback for article in cluster.articles
+                ),
                 source_names=source_names(cluster),
             )
         )
-    # False sorts before True: every verified item comes before every flagged one, so a
-    # flagged item can never take a verified item's place under the caps.
+    # False sorts before True: every verified item comes before every flagged one, so
+    # flagged items fill the last places of each section and of TOP_N.
     # Ties broken by cluster id, so the order never depends on input order.
     ranked.sort(key=lambda entry: (entry.item.needs_review, -entry.score, entry.item.cluster_id))
     return apply_caps(ranked)

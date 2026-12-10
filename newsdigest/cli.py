@@ -50,7 +50,8 @@ def print_stats(stats: RunStats) -> None:
     if stats.verify_failures > 0 and stats.verify_failures == verify_calls:
         # A full outage fails open: every item keeps its Layer 1 status, so say it loudly.
         typer.echo("WARNING: every verifier call failed; items were not checked by Layer 2")
-    typer.echo(f"Needs review: {stats.needs_review}")
+    # Counted before the caps: rank keeps only some flagged items per section.
+    typer.echo(f"Needs review (before rank): {stats.needs_review}")
     typer.echo(f"Published: {stats.items_published}")
     # Calls and tokens of both roles (extract + verify), then the verifier's share.
     typer.echo(f"LLM calls: {sum(stats.llm_calls.values())} (cache hits: {stats.llm_cache_hits})")
@@ -68,6 +69,10 @@ def save_and_print_edition(stored: StoredEdition, out_dir: Path, db_path: Path) 
     print_stats(stats)
     typer.echo(f"Estimated cost USD: {format_cost(stats.estimated_cost_usd)}")
     typer.echo(f"Runtime seconds: {stats.runtime_seconds}")
+    # A bad key or no network gives an empty edition: it must not replace a good one.
+    if stats.items_published == 0:
+        typer.echo("Run published nothing: no edition written or saved")
+        raise typer.Exit(1)
     write_edition_files(stored, out_dir)
     save_edition(db_path, stored.edition, stored.markdown)
     typer.echo(

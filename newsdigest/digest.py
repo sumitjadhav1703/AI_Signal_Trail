@@ -4,9 +4,10 @@ INPUT:  PipelineResult (stats + ranked items) — from pipeline.py via publish.p
 OUTPUT: Edition, edition.md text, edition.json text — written by publish.py, stored by storage.py
 WHY:    pure and deterministic (the caller passes the time), so the same run always gives
         the same files; status comes only from needs_review, so a flag can never be lost.
+        LLM text is collapsed to one line and URLs sit in <...>, so it cannot break the markdown.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from newsdigest.models import (
@@ -17,7 +18,6 @@ from newsdigest.models import (
     Mode,
     PipelineResult,
     RankedItem,
-    RunStats,
 )
 from newsdigest.stats import format_cost, total_usage
 
@@ -84,6 +84,7 @@ def to_edition_item(ranked: RankedItem) -> EditionItem:
         headline=item.headline,
         summary=item.summary,
         published_at=ranked.published_at,
+        published_at_is_estimate=ranked.published_at_is_estimate,
         source_names=ranked.source_names,
         source_urls=item.source_urls,
         company=item.company,
@@ -112,6 +113,8 @@ def cards_in(cards: list[EditionItem], key: EditionKey) -> list[EditionItem]:
 
 
 def build_edition(result: PipelineResult, generated_at: datetime, mode: Mode) -> Edition:
+    # The id and the title say "Z" (UTC), so the time must really be UTC.
+    generated_at = generated_at.astimezone(UTC)
     cards = [to_edition_item(ranked) for ranked in result.ranked]
     # DATA: one ranked list -> four section lists
     sections = EditionSections(
@@ -137,22 +140,29 @@ def render_markdown(edition: Edition) -> str:
         render_section("Talent moves", sections.talent_moves),
         render_section("Hiring", sections.hiring),
         render_section("Spotlight", sections.spotlight),
-        render_footer(edition.run_stats),
+        render_footer(edition),
     ]
     return "\n\n".join(parts) + "\n"
 
 
+def all_cards(edition: Edition) -> list[EditionItem]:
+    sections = edition.sections
+    return sections.fundraising + sections.talent_moves + sections.hiring + sections.spotlight
+
+
+def flagged_count(edition: Edition) -> int:
+    return sum(card.status == "needs_review" for card in all_cards(edition))
+
+
 def render_header(edition: Edition) -> str:
     sections = edition.sections
-    all_cards = sections.fundraising + sections.talent_moves + sections.hiring + sections.spotlight
-    flagged = sum(card.status == "needs_review" for card in all_cards)
     lines = [f"# Startup News Digest — {edition.generated_at:%Y-%m-%d}"]
     if edition.mode == "offline":
         lines.append(OFFLINE_BANNER)
     lines.append(
-        f"{len(all_cards)} stories: {len(sections.fundraising)} fundraising, "
+        f"{len(all_cards(edition))} stories: {len(sections.fundraising)} fundraising, "
         f"{len(sections.talent_moves)} talent moves, {len(sections.hiring)} hiring, "
-        f"{len(sections.spotlight)} spotlight. {flagged} need review."
+        f"{len(sections.spotlight)} spotlight. {flagged_count(edition)} need review."
     )
     return "\n\n".join(lines)
 
@@ -163,16 +173,21 @@ def render_section(title: str, cards: list[EditionItem]) -> str:
     return f"## {title}\n\n" + "\n\n".join(render_item(card) for card in cards)
 
 
+def one_line(text: str) -> str:
+    """Collapse newlines and runs of spaces, so LLM text cannot start a markdown heading."""
+    return " ".join(text.split())
+
+
 def render_item(card: EditionItem) -> str:
     flagged = card.status == "needs_review"
-    heading = f"### {card.headline} {FLAG_MARK}" if flagged else f"### {card.headline}"
-    blocks = [heading, card.summary]
-    facts = render_facts(card)
-    if facts:
-        blocks.append(facts)
+    headline = one_line(card.headline)
+    heading = f"### {headline} {FLAG_MARK}" if flagged else f"### {headline}"
+    blocks = [heading, one_line(card.summary), render_facts(card)]
     blocks.append(render_sources(card.source_urls))
-    if flagged:
-        blocks.append(f"_Needs review: {'; '.join(card.review_reasons)}_")
+    if flagged and card.review_reasons:
+        blocks.append(f"_Needs review: {one_line('; '.join(card.review_reasons))}_")
+    elif flagged:
+        blocks.append("_Needs review_")
     return "\n\n".join(blocks)
 
 
@@ -181,31 +196,47 @@ def render_facts(card: EditionItem) -> str:
     labels = KEY_FACT_LABELS[card.section]
     # DATA: EditionItem -> {field: str | list[str] | None} for this section's fact fields
     values = card.model_dump(include=set(labels))
+    if card.apply_url in card.source_urls:
+        values["apply_url"] = None  # already linked under Sources
     bullets = []
     for field, label in labels.items():
         value = values[field]
         text = ", ".join(value) if isinstance(value, list) else value
         if text:
-            bullets.append(f"- {label}: {text}")
+            bullets.append(f"- {label}: {one_line(text)}")
+    estimated = " (date estimated)" if card.published_at_is_estimate else ""
+    bullets.append(f"- Date: {card.published_at:%Y-%m-%d}{estimated}")
     return "\n".join(bullets)
 
 
+def link_label(url: str) -> str:
+    """Lowercase host without "www.", login or port; the whole URL if it has no host."""
+    return (urlsplit(url).hostname or url).removeprefix("www.")
+
+
 def render_sources(urls: list[str]) -> str:
-    links = [f"[{urlsplit(url).netloc.removeprefix('www.')}]({url})" for url in urls]
+    # <url>: a ")" or a space inside the URL cannot end the link early.
+    links = [f"[{link_label(url)}](<{url}>)" for url in urls]
     return "Sources: " + ", ".join(links)
 
 
-def render_footer(stats: RunStats) -> str:
+def render_footer(edition: Edition) -> str:
+    stats = edition.run_stats
     usage = total_usage(stats)
-    return (
-        "---\n\n"
+    lines = [
         f"Run stats: fetched {sum(stats.articles_fetched.values())}, "
-        f"merged {stats.duplicates_merged}, published {stats.items_published}, "
+        f"merged {stats.duplicates_merged}, published {stats.items_published} "
+        f"({flagged_count(edition)} need review), "
         f"LLM calls {sum(stats.llm_calls.values())}, "
         f"tokens in/out {usage.input_tokens} / {usage.output_tokens}, "
-        f"est. cost USD {format_cost(stats.estimated_cost_usd)}\n\n"
-        f"Models: extractor {stats.extractor_model}, verifier {stats.verifier_model}"
-    )
+        f"est. cost USD {format_cost(stats.estimated_cost_usd)}, "
+        f"Runtime: {stats.runtime_seconds} s",
+        f"Models: extractor {stats.extractor_model}, verifier {stats.verifier_model}",
+    ]
+    if stats.fetch_errors:
+        errors = "; ".join(f"{name}: {error}" for name, error in stats.fetch_errors.items())
+        lines.append(f"Fetch errors: {one_line(errors)}")
+    return "---\n\n" + "\n\n".join(lines)
 
 
 def edition_to_json(edition: Edition) -> str:

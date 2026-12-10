@@ -16,9 +16,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from newsdigest.models import Source
 
+# Built from this file's location so every path works from any working directory.
+REPO_DIR = Path(__file__).resolve().parent.parent
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=REPO_DIR / ".env", extra="ignore")
 
     llm_base_url: str = "https://api.meta.ai/v1"
     model_api_key: SecretStr = SecretStr("")  # SecretStr: repr and logs show **********
@@ -40,8 +43,6 @@ SOURCES: list[Source] = [
     Source(name="HN Jobs", kind="html", url="https://news.ycombinator.com/jobs"),
 ]
 
-# Built from this file's location so every path works from any working directory.
-REPO_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = REPO_DIR / "editions.db"  # gitignored; the API and the CLI save editions here
 OUTPUT_DIR = REPO_DIR / "output"  # gitignored; edition.md + edition.json of the last CLI run
 DEBUG_DIR = REPO_DIR / "debug"  # gitignored; one JSON file per pipeline stage
@@ -121,10 +122,12 @@ DEDUP_TITLE_STOP_WORDS = frozenset(
 DEDUP_TEXT_CHARS = 800  # the lead paragraph names the event; the tail is noise
 CLUSTER_ID_LENGTH = ARTICLE_ID_LENGTH  # same sha1 shortening as article ids
 
-# ESTIMATE: USD per 1 million tokens, used only for the run cost in stats.
+# Run cost in stats
 TOKENS_PER_PRICE_UNIT = 1_000_000
 COST_DECIMALS = 6  # a fully cached offline-sized run costs fractions of a cent
 RUNTIME_DECIMALS = 1  # tenths of a second are enough to compare runs
+# ESTIMATE: USD per 1M tokens, entered in Phase 0 (2026-12-09); re-check the provider's
+# pricing page before trusting the cost figure.
 PRICES_PER_MILLION: dict[str, dict[str, float]] = {
     "muse-ember-1.1": {"input": 0.07, "cached_input": 0.002, "output": 0.35},
     "muse-spark-1.3-contributor": {"input": 0.10, "cached_input": 0.002, "output": 0.20},
@@ -170,5 +173,7 @@ SECTION_WEIGHTS: dict[str, float] = {
     "spotlight": 0.1,
     "hiring": 0.0,
 }
-PER_SECTION_CAP = 5  # so one busy section cannot fill the whole edition
+PER_SECTION_CAP = 8  # verified items per section, so one busy section cannot fill the edition
+# A flagged item is shown marked, never as fact; one per section keeps the demotion visible.
+FLAGGED_PER_SECTION_CAP = 1
 TOP_N = 20  # a digest a reader can finish
