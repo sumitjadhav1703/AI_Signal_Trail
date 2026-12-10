@@ -1,0 +1,54 @@
+{
+  "_note": "Other outlets' coverage of fixture stories, for the dedup eval only. Headline + first 15 words of the body, verbatim, fetched 2026-12-10. Dates without a time are set to 12:00 UTC.",
+  "articles": [
+    {
+      "source_name": "tech.eu",
+      "title": "Rivan Industries raises $100M",
+      "url": "https://tech.eu/2026/12/09/rivan-industries-raises-100m",
+      "published_at": "2026-12-09T12:00:00Z",
+      "raw_html": "A UK startup which builds solar-powered plants to make synthetic natural gas today said it"
+    },
+    {
+      "source_name": "The Quantum Insider",
+      "title": "IQM Raises EUR 82.5 Million in First Nasdaq Helsinki Share Offering",
+      "url": "https://thequantuminsider.com/2026/12/08/iqm-82-5-million-first-nasdaq-helsinki-share-offering/",
+      "published_at": "2026-12-08T08:23:28Z",
+      "raw_html": "IQM Quantum Computers has raised EUR 82.5 million in gross proceeds through its first share"
+    },
+    {
+      "source_name": "FinTech Global",
+      "title": "Dotfile raises $12m to build self-driving compliance",
+      "url": "https://fintech.global/2026/12/08/dotfile-raises-12m-to-build-self-driving-compliance/",
+      "published_at": "2026-12-08T12:00:00Z",
+      "raw_html": "Dotfile, a Paris-based RegTech company that helps financial institutions verify their customers, has closed a"
+    },
+    {
+      "source_name": "UKTN",
+      "title": "ContextPath secures £5.01 million Seed investment led by DIG Ventures",
+      "url": "https://www.uktechnews.info/2026/12/08/contextpath-secures-5-01-million-seed-investment-led-by-dig-ventures/",
+      "published_at": "2026-12-08T12:00:00Z",
+      "raw_html": "ContextPath, the infrastructure platform catapulting enterprise AI agents into a new era of impact, is"
+    },
+    {
+      "source_name": "Global Startups Insights",
+      "title": "Dutch Startup LatentWorlds Secures $31M Seed Funding Led by Northzone",
+      "url": "https://www.globalstartupsinsights.com/funding/netherlands/latentworlds-secures-31m-seed-funding-led-by-northzone/",
+      "published_at": "2026-12-09T12:00:00Z",
+      "raw_html": "LatentWorlds, a Netherlands-based data infrastructure company focused on physical AI, has raised €28 million ($31"
+    },
+    {
+      "source_name": "tech.eu",
+      "title": "UK's Citizens of Soil raises £1.8M for premium olive oil production",
+      "url": "https://tech.eu/2025/03/06/uks-citizens-of-soil-raises-ps18m-for-premium-olive-oil-production/",
+      "published_at": "2025-03-06T12:00:00Z",
+      "raw_html": "UK-based extra virgin olive oil company Citizens of Soil has secured £1.8 million in Seed"
+    },
+    {
+      "source_name": "Daily AI Brief",
+      "title": "Concept raises $18M seed led by a16z for an AI agent onboarded like a new hire",
+      "url": "https://dailyaibrief.com/news/concept-raises-18m-seed-a16z-ai-agent-operator-OgT7UrQA",
+      "published_at": "2026-12-08T12:00:00Z",
+      "raw_html": "Concept, which calls itself an applied AI research company, has emerged from stealth with $18"
+    }
+  ]
+}
