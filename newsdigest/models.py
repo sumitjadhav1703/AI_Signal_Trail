@@ -112,6 +112,7 @@ class RunStats(BaseModel):
     irrelevant_dropped: int = 0
     needs_review: int = 0
     items_published: int = 0
+    prompt_version: str = ""  # which SYSTEM_PROMPT produced the items, to compare runs
 
 
 class IngestResult(BaseModel):
@@ -198,6 +199,18 @@ class LLMExtraction(BaseModel):
         return confidence
 
 
+class Fact(BaseModel):
+    """One key fact the LLM extracted, to be found in the source text by grounding."""
+
+    field: str  # "company", "amount", "investor", "notable_role", ...
+    value: str
+
+    @property
+    def label(self) -> str:
+        """Human-readable form stored in CodeCheck, e.g. "company: Acme"."""
+        return f"{self.field}: {self.value}"
+
+
 class CodeCheck(BaseModel):
     """Layer 1 grounding result (plain code, no LLM), stored on the item."""
 
@@ -207,7 +220,9 @@ class CodeCheck(BaseModel):
     facts_missing: list[str]
     missing_required: list[str]  # section-required fields that are None
     grounding_score: float | None  # found / checked; None when nothing was checked
-    reasons: list[str]  # why needs_review, human-readable (empty if fine)
+    # Human-readable notes. needs_review alone decides the status: a note such as a replaced
+    # apply URL can be here while needs_review is False.
+    reasons: list[str]
 
 
 class ItemChecks(BaseModel):

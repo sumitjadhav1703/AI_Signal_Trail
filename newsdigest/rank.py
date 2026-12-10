@@ -2,8 +2,9 @@
 WHAT: Drop items that must not be published, score the rest and keep the best per section.
 INPUT:  list[ExtractedItem] from grounding.py + clusters by id from dedup.py + the run time
 OUTPUT: list[RankedItem], best first — to digest.py
-WHY:    one plain score (recency + outlets + grounding + section - review penalty) with weights
-        in config.py; `now` is passed in, never read from the clock, so tests are repeatable.
+WHY:    one plain score (recency + outlets + grounding + section) with weights in config.py;
+        verified items always come before flagged ones; `now` is passed in, never read from
+        the clock, so tests are repeatable.
 """
 
 from collections import Counter
@@ -23,10 +24,8 @@ def source_names(cluster: StoryCluster) -> list[str]:
 
 
 def is_rich(cluster: StoryCluster) -> bool:
-    """Enough material for a spotlight: several outlets or one long article."""
-    many_outlets = len(source_names(cluster)) >= config.SPOTLIGHT_MIN_SOURCES
-    long_text = len(cluster.primary_article().clean_text) >= config.SPOTLIGHT_MIN_CHARS
-    return many_outlets or long_text
+    """Enough material for a spotlight: several different outlets cover the story."""
+    return len(source_names(cluster)) >= config.SPOTLIGHT_MIN_SOURCES
 
 
 def is_publishable(item: ExtractedItem, cluster: StoryCluster, now: datetime) -> bool:
@@ -42,13 +41,11 @@ def score(item: ExtractedItem, cluster: StoryCluster, now: datetime) -> float:
     age_hours = max((now - newest_published_at(cluster)) / timedelta(hours=1), 0)
     recency = 0.5 ** (age_hours / config.RECENCY_HALF_LIFE_HOURS)
     outlets = min(len(source_names(cluster)), config.MAX_SOURCES_COUNTED)
-    penalty = config.NEEDS_REVIEW_PENALTY if item.needs_review else 0.0
     return (
         config.W_RECENCY * recency
         + config.W_SOURCES * outlets / config.MAX_SOURCES_COUNTED
         + config.W_GROUNDING * (item.grounding_score or 0.0)
         + config.SECTION_WEIGHTS[item.section]
-        - penalty
     )
 
 
@@ -80,6 +77,8 @@ def filter_and_rank(
                 source_names=source_names(cluster),
             )
         )
+    # False sorts before True: every verified item comes before every flagged one, so a
+    # flagged item can never take a verified item's place under the caps.
     # Ties broken by cluster id, so the order never depends on input order.
-    ranked.sort(key=lambda entry: (-entry.score, entry.item.cluster_id))
+    ranked.sort(key=lambda entry: (entry.item.needs_review, -entry.score, entry.item.cluster_id))
     return apply_caps(ranked)

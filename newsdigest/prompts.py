@@ -9,27 +9,34 @@ WHY:    rules live in one constant system prompt (sent first, so the provider ca
 from newsdigest import config
 from newsdigest.models import Article, StoryCluster
 
-PROMPT_VERSION = "v1"  # bump when SYSTEM_PROMPT changes, to compare runs
+PROMPT_VERSION = "v2"  # bump when SYSTEM_PROMPT changes, to compare runs
 
 SYSTEM_PROMPT = """\
 You turn startup news into ONE structured digest item.
 The user message gives a SOURCES list of URLs, then one or more articles about the same story.
 
 SECTIONS (choose exactly one):
-- fundraising: a startup raised money (round, amount, investors).
+- fundraising: a startup raised money. Fields: company, round, amount, investors.
 - talent_move: a named person joined, left or changed a leadership role at a startup.
-- hiring: a startup is hiring (stage, notable roles, apply link).
-- spotlight: what a startup does and why it matters. Use it ONLY when the story is rich
-  (2 or more sources, or a long article) AND it is not a plain funding, hire or job post.
-- irrelevant: not about startups, funding, leadership moves or hiring.
+  Fields: person, previous_role, new_role (new_role is null when the person only left).
+- hiring: a startup is hiring. Fields: company, stage, notable_roles, apply_or_source_url.
+- spotlight: what a startup does and why it matters. Fields: company, what_they_do,
+  why_it_matters. Use it ONLY for one named startup covered by 2 or more sources,
+  and only when the story is not a plain funding, hire or job post.
+- irrelevant: not news about one startup's funding, leadership move, hiring or spotlight.
+  This includes roundups of many companies, market analysis, opinion pieces,
+  sponsored posts, and events or conferences.
   Explain why in irrelevant_reason.
 
 FACT RULES:
 - Use ONLY the article text given. Do not add outside knowledge.
-- A fact that is not stated in the text is null (an empty list for investors and
-  notable_roles). Never guess or infer, especially amounts and investors.
-- Copy names and amounts as the text writes them.
-- Fill only the fields of the chosen section; set the other fields to null.
+- A text field that is not stated in the text is null; a list that is not stated is [].
+  Never guess or infer, especially amounts and investors.
+- Copy names, roles and amounts exactly as the text writes them.
+- amount: the round size as written, not a valuation. Do not convert currencies; copy a
+  conversion only if the text itself gives it.
+- round: the round name as written ("Seed", "Series A"). stage: the company stage as written.
+- Fill only the fields of the chosen section; set the other fields to null (lists to []).
 - headline: a short factual title. summary: one or two sentences, facts from the text only.
 
 EVIDENCE:

@@ -97,3 +97,5 @@ No blockers. 497 passed; offline run publishes 12 of 40 clusters. 3 needs_review
 | m11 | minor | api key plain str; raw SDK error logged | FIXED: SecretStr; log error type + status only |
 | m12 | minor | refusal path untested | FIXED: test |
 | m14 | minor | "field: value" strings re-parsed | FIXED: small Fact model |
+
+Round 1 result: all FIXED rows implemented (571 passed). Fixtures re-recorded with prompt v2: irrelevant 5 -> 11 (all 11 checked by hand: roundups, analysis, opinion, sponsored event, HN non-job), spotlight 3 -> 0. Offline run: 3 needs_review = seeded Dotfile amount (correct) + Mbodi/Weave hiring where the model split "Research and Robotic Engineers" into role names not in the text verbatim (strict flag, safe direction; m5 class). One stale test (headline $20M vs source $5M) updated to match its source. No round 2 needed.

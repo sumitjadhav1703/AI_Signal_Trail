@@ -21,12 +21,15 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - [x] `cli run --offline --until dedup` prints fetched / merged / cluster counts
 
 ## Phase 2 — Extraction & grounding (MUST)
-- [ ] llm.py (OpenAI SDK, FakeLLM injectable, JSON cache, usage), prompts.py (PROMPT_VERSION)
-- [ ] extract.py: retry once on invalid output, then skip
-- [ ] grounding.py: URL subset, evidence substring, amount normalization, fact checks, grounding_score, needs_review
-- [ ] rank.py: drop irrelevant/old/empty, score, per-section cap, Spotlight only for rich stories
-- [ ] fixture with hallucinated amount -> needs_review
-- [ ] debug/03, 04, 05 dumps
+- [x] llm.py (OpenAI SDK, FakeLLM injectable, JSON cache, usage), prompts.py (PROMPT_VERSION) — test_llm, test_prompts; PROMPT_VERSION v2 recorded in RunStats
+- [x] extract.py: retry once on invalid output, then skip — test_invalid_first_answer_is_retried_once_with_the_error, test_two_invalid_answers_skip_the_cluster
+- [x] grounding.py: URL subset, evidence substring, amount normalization, fact checks, grounding_score, needs_review — test_grounding (whole-word facts, every amount must match, roles, headline amounts)
+- [x] rank.py: drop irrelevant/old/empty, score, per-section cap, Spotlight only for 2+ source stories, flagged after verified — test_rank
+- [x] fixture with hallucinated amount -> needs_review — test_seeded_dotfile_amount_is_flagged_not_dropped
+- [x] debug/03, 04, 05 dumps — test_full_run_debug_files_match_each_stage
+- Evidence: 571 passed; offline run 40 clusters -> 11 irrelevant, 3 needs review, 9 published. Fixtures re-recorded live with prompt v2 (40 calls, 67.9k in / 13.0k out tokens).
+- Review round 1 done (docs/review_log.md): 15 FIXED, 6 REJECTED with reasons.
+- Known gap: real feeds had 0 talent_move and 0 multi-source stories -> Talent + Spotlight empty on fixtures (unit tests cover them).
 
 ## Phase 2b — Layer 2 verifier (SHOULD)
 - [ ] verify_llm.py, different model, one-way flags, quote substring check, mocked tests, debug/04b

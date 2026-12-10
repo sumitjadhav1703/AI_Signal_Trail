@@ -3,15 +3,16 @@ WHAT: Layer 1 grounding: plain-code checks that every LLM claim comes from the s
 INPUT:  ExtractedItem from extract.py + its StoryCluster from dedup.py
 OUTPUT: ExtractedItem copy with real source URLs, needs_review, grounding_score and checks.code
         (or None when no real source URL is left) — to rank.py
-WHY:    the LLM can invent URLs, amounts, names and quotes; a deterministic substring check
-        catches that without trusting a second model. Flagged items are demoted, not dropped.
+WHY:    the LLM can invent URLs, amounts, names, roles and quotes; deterministic string checks
+        catch that without trusting a second model. Flagged items are demoted, not dropped.
 """
 
 import logging
+import re
 
 from newsdigest import config
-from newsdigest.dedup import money_amounts
-from newsdigest.models import CodeCheck, ExtractedItem, StoryCluster
+from newsdigest.dedup import AMOUNT, money_amounts
+from newsdigest.models import CodeCheck, ExtractedItem, Fact, StoryCluster
 from newsdigest.urls import normalize_url
 
 logger = logging.getLogger(__name__)
@@ -46,18 +47,24 @@ def phrase_in_sources(phrase: str, cluster: StoryCluster) -> bool:
     return any(needle in text for text in source_texts(cluster))
 
 
+def words_in_sources(value: str, cluster: StoryCluster) -> bool:
+    """The value appears as whole words in one title or text ("Ann" is not in "announced")."""
+    needle = normalize_for_match(value)
+    if len(needle) < config.MIN_FACT_CHARS:
+        return False
+    # (?<!\w) and (?!\w): no letter or digit right before or after the value.
+    # Unlike \b, this also works when the value starts or ends with "(" or ".".
+    pattern = re.compile(rf"(?<!\w){re.escape(needle)}(?!\w)")
+    return any(pattern.search(text) for text in source_texts(cluster))
+
+
 def amount_in_text(amount: str, text: str) -> bool:
-    """True if the text states the same amount ("$25M" == "$25 million" == "$25,000,000")."""
+    """True if the text states every amount the LLM wrote ("$25M" == "$25 million")."""
     # DATA: "$25M" -> {"$25000000"} (dedup.money_amounts: currency symbol + whole number)
     llm_amounts = money_amounts(amount)
-    source_amounts = money_amounts(text)
-    if llm_amounts:
-        return bool(llm_amounts & source_amounts)
-    # No currency symbol from the LLM ("25 million"): add one so the same parser reads it,
-    # then compare only the numbers (drop the 1-character symbol on both sides).
-    llm_numbers = {value[1:] for value in money_amounts("$" + amount.strip())}
-    source_numbers = {value[1:] for value in source_amounts}
-    return bool(llm_numbers & source_numbers)
+    # No currency symbol ("25 million") gives no amounts: the currency cannot be checked.
+    # Every amount must be in the text, so an invented conversion "(€80M)" is caught.
+    return bool(llm_amounts) and llm_amounts <= money_amounts(text)
 
 
 def cluster_url_or_none(url: str | None, cluster: StoryCluster) -> str | None:
@@ -89,25 +96,36 @@ def quote_found(quote: str, cluster: StoryCluster) -> bool:
     return phrase_in_sources(quote, cluster)
 
 
-def facts_to_check(item: ExtractedItem) -> list[str]:
-    """The item's key facts as "field: value" labels; facts the LLM left None are skipped."""
+def facts_to_check(item: ExtractedItem) -> list[Fact]:
+    """The item's key facts, one per list item; facts the LLM left None are skipped."""
     named = {
         "company": item.company,
         "person": item.person,
         "round": item.round,
         "amount": item.amount,
+        "previous_role": item.previous_role,
+        "new_role": item.new_role,
     }
-    # DATA: ExtractedItem -> ["company: Acme", "amount: $20M", "investor: Foo Ventures", ...]
-    facts = [f"{field}: {value}" for field, value in named.items() if value is not None]
-    facts += [f"investor: {investor}" for investor in item.investors]
+    # DATA: ExtractedItem -> [Fact(field="company", value="Acme"), Fact("investor", ...), ...]
+    facts = [Fact(field=field, value=value) for field, value in named.items() if value is not None]
+    facts += [Fact(field="investor", value=investor) for investor in item.investors]
+    facts += [Fact(field="notable_role", value=role) for role in item.notable_roles]
     return facts
 
 
-def fact_found(fact: str, cluster: StoryCluster) -> bool:
-    field, value = fact.split(": ", 1)
-    if field == "amount":
-        return amount_in_text(value, cluster_text(cluster))
-    return phrase_in_sources(value, cluster)
+def fact_found(fact: Fact, cluster: StoryCluster) -> bool:
+    if fact.field == "amount":
+        return amount_in_text(fact.value, cluster_text(cluster))
+    return words_in_sources(fact.value, cluster)
+
+
+def invented_text_amounts(item: ExtractedItem, cluster: StoryCluster) -> list[str]:
+    """Money amounts written in the headline or summary that no source states."""
+    source_amounts = money_amounts(cluster_text(cluster))
+    written = AMOUNT.finditer(f"{item.headline}\n\n{item.summary}")
+    # DATA: "Acme raised $20M, now valued at $99M" -> ["$99M"] (as written, for the reason)
+    invented = [match[0] for match in written if not money_amounts(match[0]) <= source_amounts]
+    return list(dict.fromkeys(invented))  # each once: headline and summary often repeat it
 
 
 def grounding_score(facts_checked: list[str], facts_missing: list[str]) -> float | None:
@@ -122,7 +140,7 @@ def missing_required_fields(item: ExtractedItem) -> list[str]:
     return [field for field in required if getattr(item, field) is None]
 
 
-def review_reasons(check: CodeCheck, confidence: float) -> list[str]:
+def review_reasons(check: CodeCheck, confidence: float, invented_amounts: list[str]) -> list[str]:
     """Why the item needs review; an empty list means it passed every check."""
     reasons: list[str] = []
     if not check.evidence_found:
@@ -131,6 +149,9 @@ def review_reasons(check: CodeCheck, confidence: float) -> list[str]:
         reasons.append("no key facts to check")
     elif check.grounding_score < config.GROUNDING_MIN_SCORE:
         reasons.append(f"facts not found in the sources: {', '.join(check.facts_missing)}")
+    if invented_amounts:
+        amounts = ", ".join(invented_amounts)
+        reasons.append(f"amounts in headline/summary not in the sources: {amounts}")
     if confidence < config.MIN_CONFIDENCE:
         reasons.append(f"low LLM confidence: {confidence} < {config.MIN_CONFIDENCE}")
     if check.missing_required:
@@ -140,8 +161,10 @@ def review_reasons(check: CodeCheck, confidence: float) -> list[str]:
 
 def code_check(item: ExtractedItem, cluster: StoryCluster) -> CodeCheck:
     """Run the quote, fact and required-field checks and collect the reasons to review."""
-    facts_checked = facts_to_check(item)
-    facts_missing = [fact for fact in facts_checked if not fact_found(fact, cluster)]
+    facts = facts_to_check(item)
+    # DATA: list[Fact] -> list[str] labels ("company: Acme"), the form stored in CodeCheck
+    facts_checked = [fact.label for fact in facts]
+    facts_missing = [fact.label for fact in facts if not fact_found(fact, cluster)]
     check = CodeCheck(
         urls_removed=invented_urls(item.source_urls, cluster),
         evidence_found=quote_found(item.evidence_quote, cluster),
@@ -151,8 +174,25 @@ def code_check(item: ExtractedItem, cluster: StoryCluster) -> CodeCheck:
         grounding_score=grounding_score(facts_checked, facts_missing),
         reasons=[],
     )
-    check.reasons = review_reasons(check, item.confidence)
+    check.reasons = review_reasons(check, item.confidence, invented_text_amounts(item, cluster))
     return check
+
+
+def checked_apply_url(item: ExtractedItem, cluster: StoryCluster, check: CodeCheck) -> str | None:
+    """Hiring: the apply URL if it is a source URL, else the primary article URL (noted).
+
+    Other sections: None. An apply link means nothing there and could be invented or unsafe.
+    """
+    if item.section != "hiring":
+        return None
+    apply_url = cluster_url_or_none(item.apply_or_source_url, cluster)
+    if apply_url is not None:
+        return apply_url
+    check.reasons.append(
+        f"apply URL {item.apply_or_source_url!r} is not a source URL: "
+        "replaced by the primary article URL"
+    )
+    return cluster.primary_article().normalized_url
 
 
 def ground_item(item: ExtractedItem, cluster: StoryCluster) -> ExtractedItem | None:
@@ -166,15 +206,7 @@ def ground_item(item: ExtractedItem, cluster: StoryCluster) -> ExtractedItem | N
     check = code_check(item, cluster)
     # Decided before the apply-URL note below: a repaired apply URL does not flag the item.
     needs_review = bool(check.reasons)
-    apply_url = item.apply_or_source_url
-    if item.section == "hiring":
-        apply_url = cluster_url_or_none(item.apply_or_source_url, cluster)
-        if apply_url is None:
-            apply_url = cluster.primary_article().normalized_url
-            check.reasons.append(
-                f"apply URL {item.apply_or_source_url!r} is not a source URL: "
-                "replaced by the primary article URL"
-            )
+    apply_url = checked_apply_url(item, cluster, check)
     # DATA: ExtractedItem -> ExtractedItem copy (real URLs, needs_review, score, checks.code)
     return item.model_copy(
         update={

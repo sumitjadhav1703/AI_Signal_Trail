@@ -14,7 +14,7 @@ from typing import Protocol
 
 from openai import OpenAI
 from openai.types import CompletionUsage
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from newsdigest import config
 from newsdigest.config import Settings
@@ -44,7 +44,8 @@ class MetaLLM:
     """Meta Model API through the OpenAI SDK (OpenAI-compatible endpoint)."""
 
     def __init__(self, settings: Settings, model: str, cache_dir: Path) -> None:
-        if not settings.model_api_key:
+        api_key = settings.model_api_key.get_secret_value()
+        if not api_key:
             # Fail at startup, not after fetching and cleaning everything.
             raise ValueError("MODEL_API_KEY is empty: set it in .env")
         self.model = model
@@ -53,7 +54,7 @@ class MetaLLM:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.client = OpenAI(
             base_url=settings.llm_base_url,
-            api_key=settings.model_api_key,
+            api_key=api_key,
             timeout=config.LLM_TIMEOUT_SECONDS,
             max_retries=config.LLM_MAX_RETRIES,
         )
@@ -63,23 +64,20 @@ class MetaLLM:
     ) -> LLMResponse[T]:
         """Ask once (or read the cache). Errors propagate; the caller decides on retry."""
         cache_file = self.cache_dir / f"{self._cache_key(system, user, schema)}.json"
-        if cache_file.exists():
-            cached = json.loads(cache_file.read_text(encoding="utf-8"))
-            # Re-validate: the schema may have changed since the file was written.
-            parsed = schema.model_validate(cached["parsed"])
-            return LLMResponse(parsed=parsed, usage=LLMUsage(), from_cache=True)
+        cached = read_cache(cache_file, schema)
+        if cached is not None:
+            return LLMResponse(parsed=cached, usage=LLMUsage(), from_cache=True)
 
         response = self._call(system, user, schema)
         # Written only after a successful call, so failures are never cached.
-        cache_data = {
-            "parsed": response.parsed.model_dump(mode="json"),
-            "usage": response.usage.model_dump(),
-        }
-        cache_file.write_text(json.dumps(cache_data, ensure_ascii=False), encoding="utf-8")
+        write_cache(cache_file, response)
         return response
 
     def _cache_key[T: BaseModel](self, system: str, user: str, schema: type[T]) -> str:
-        key_text = "\n".join([self.model, system, user, schema.__name__])
+        """Hash of everything that changes the answer: a change in any part is a cache miss."""
+        # The full JSON schema, not the class name: changed fields must not reuse old answers.
+        schema_text = json.dumps(schema.model_json_schema(), sort_keys=True)
+        key_text = "\n".join([self.model, self.reasoning_effort, system, user, schema_text])
         return hashlib.sha256(key_text.encode("utf-8")).hexdigest()
 
     def _call[T: BaseModel](self, system: str, user: str, schema: type[T]) -> LLMResponse[T]:
@@ -97,10 +95,40 @@ class MetaLLM:
         )
         message = completion.choices[0].message
         if message.parsed is None:
-            raise ValueError(f"model returned no parsed answer (refusal: {message.refusal})")
+            raise ValueError(f"model refused or returned no parsed answer: {message.refusal}")
         return LLMResponse(
             parsed=message.parsed, usage=usage_from_sdk(completion.usage), from_cache=False
         )
+
+
+def read_cache[T: BaseModel](cache_file: Path, schema: type[T]) -> T | None:
+    """The cached answer, or None when the file is missing, broken or no longer fits the schema."""
+    try:
+        cached = json.loads(cache_file.read_text(encoding="utf-8"))
+        # Re-validate: the schema may have changed since the file was written.
+        return schema.model_validate(cached["parsed"])
+    # Missing file, not UTF-8, cut-off JSON, wrong shape ("[]" or no "parsed" key), or a
+    # schema mismatch: all a miss, so the API is asked again and the file is rewritten.
+    except (
+        OSError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        KeyError,
+        TypeError,
+        ValidationError,
+    ):
+        return None
+
+
+def write_cache[T: BaseModel](cache_file: Path, response: LLMResponse[T]) -> None:
+    cache_data = {
+        "parsed": response.parsed.model_dump(mode="json"),
+        "usage": response.usage.model_dump(),
+    }
+    # Write a temp file, then rename: a run killed mid-write never leaves a half-written cache file.
+    temp_file = cache_file.with_suffix(".tmp")
+    temp_file.write_text(json.dumps(cache_data, ensure_ascii=False), encoding="utf-8")
+    temp_file.replace(cache_file)
 
 
 def usage_from_sdk(usage: CompletionUsage | None) -> LLMUsage:

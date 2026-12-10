@@ -378,6 +378,8 @@ def test_unicode_company_matches_case_insensitive() -> None:
         amount="$5M",
         round=None,
         investors=[],
+        headline="Zürich Robotik AG raises $5M",
+        summary="Zürich Robotik AG raised $5M from local angels.",
         evidence_quote="raised $5 million from local angels",
     )
     result = grounded(item, cluster)
