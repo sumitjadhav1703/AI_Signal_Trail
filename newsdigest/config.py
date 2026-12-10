@@ -1,9 +1,9 @@
 """
 WHAT: Settings from .env, the list of news sources, and model prices.
 INPUT:  environment variables / .env file (pydantic-settings)
-OUTPUT: Settings, SOURCES, fetch limits, LLM limits, PRICES_PER_MILLION, grounding, verifier
-        and rank thresholds — read by llm.py, prompts.py, connectors, cleaning, grounding, rank,
-        stats.py
+OUTPUT: Settings, SOURCES, file paths, fetch limits, LLM limits, PRICES_PER_MILLION, grounding,
+        verifier and rank thresholds — read by llm.py, prompts.py, connectors, cleaning,
+        grounding, rank, stats.py, cli.py, api.py
 WHY:    all tunable values live here so no magic numbers hide in pipeline code.
 """
 
@@ -40,9 +40,14 @@ SOURCES: list[Source] = [
     Source(name="HN Jobs", kind="html", url="https://news.ycombinator.com/jobs"),
 ]
 
+# Built from this file's location so every path works from any working directory.
+REPO_DIR = Path(__file__).resolve().parent.parent
+DB_PATH = REPO_DIR / "editions.db"  # gitignored; the API and the CLI save editions here
+OUTPUT_DIR = REPO_DIR / "output"  # gitignored; edition.md + edition.json of the last CLI run
+DEBUG_DIR = REPO_DIR / "debug"  # gitignored; one JSON file per pipeline stage
+
 # Offline mode reads these saved pages instead of the network (source URL -> file path).
-# Built from this file's location so it works from any working directory.
-FIXTURES_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
+FIXTURES_DIR = REPO_DIR / "tests" / "fixtures"
 OFFLINE_FIXTURES: dict[str, str] = {
     "https://news.crunchbase.com/feed/": str(FIXTURES_DIR / "crunchbase.xml"),
     "https://www.eu-startups.com/feed/": str(FIXTURES_DIR / "eu_startups.xml"),
@@ -117,6 +122,9 @@ DEDUP_TEXT_CHARS = 800  # the lead paragraph names the event; the tail is noise
 CLUSTER_ID_LENGTH = ARTICLE_ID_LENGTH  # same sha1 shortening as article ids
 
 # ESTIMATE: USD per 1 million tokens, used only for the run cost in stats.
+TOKENS_PER_PRICE_UNIT = 1_000_000
+COST_DECIMALS = 6  # a fully cached offline-sized run costs fractions of a cent
+RUNTIME_DECIMALS = 1  # tenths of a second are enough to compare runs
 PRICES_PER_MILLION: dict[str, dict[str, float]] = {
     "muse-ember-1.1": {"input": 0.07, "cached_input": 0.002, "output": 0.35},
     "muse-spark-1.3-contributor": {"input": 0.10, "cached_input": 0.002, "output": 0.20},
@@ -126,7 +134,7 @@ PRICES_PER_MILLION: dict[str, dict[str, float]] = {
 LLM_MAX_OUTPUT_TOKENS = 4000  # reasoning tokens count against it; a full answer was ~330 live
 LLM_TIMEOUT_SECONDS = 60.0  # the SDK default is 600 s: a stuck call would stall the run
 LLM_MAX_RETRIES = 2  # SDK retries timeouts, connection errors, 429 and 5xx with backoff
-LLM_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "llm"  # gitignored
+LLM_CACHE_DIR = REPO_DIR / ".cache" / "llm"  # gitignored
 PRIMARY_TEXT_CHARS = 6000  # the main article: enough for the lead and the key facts
 OTHER_TEXT_CHARS = 1500  # other outlets: only their lead, they mostly repeat the facts
 

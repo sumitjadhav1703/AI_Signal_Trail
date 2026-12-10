@@ -1,7 +1,8 @@
 """
 WHAT: Command line entry point: `python -m newsdigest.cli run [--offline] [--until STAGE]`.
 INPUT:  command line options
-OUTPUT: run summary printed to the terminal; debug/*.json files written by pipeline.py
+OUTPUT: run summary printed to the terminal; debug/*.json files written by pipeline.py;
+        a full run also writes edition.md + edition.json and saves the edition to SQLite
 WHY:    --offline swaps the network and the LLM for saved fixtures and recorded answers, so
         the whole pipeline can be developed and demoed without HTTP or an API key.
 """
@@ -15,11 +16,14 @@ import typer
 
 from newsdigest import config
 from newsdigest.config import Settings
-from newsdigest.connectors.base import fixture_get_text, http_get_text
+from newsdigest.connectors.base import GetText, fixture_get_text, http_get_text
 from newsdigest.fake_llm import offline_llm, offline_verifier_llm
-from newsdigest.llm import MetaLLM
-from newsdigest.models import LLMUsage, RunStats
+from newsdigest.llm import MetaLLM, StructuredLLM
+from newsdigest.models import LLMUsage, RunStats, StoredEdition
 from newsdigest.pipeline import Stage, run_pipeline
+from newsdigest.publish import run_edition, write_edition_files
+from newsdigest.stats import format_cost, total_usage
+from newsdigest.storage import save_edition
 from newsdigest.verify_llm import VERIFY_ROLE
 
 app = typer.Typer()
@@ -50,13 +54,24 @@ def print_stats(stats: RunStats) -> None:
     typer.echo(f"Published: {stats.items_published}")
     # Calls and tokens of both roles (extract + verify), then the verifier's share.
     typer.echo(f"LLM calls: {sum(stats.llm_calls.values())} (cache hits: {stats.llm_cache_hits})")
-    tokens_in = sum(usage.input_tokens for usage in stats.llm_usage.values())
-    tokens_out = sum(usage.output_tokens for usage in stats.llm_usage.values())
-    typer.echo(f"Tokens in/out: {tokens_in} / {tokens_out}")
+    usage = total_usage(stats)
+    typer.echo(f"Tokens in/out: {usage.input_tokens} / {usage.output_tokens}")
     verify_usage = stats.llm_usage.get(VERIFY_ROLE, LLMUsage())
     typer.echo(
         f"Verifier {stats.verifier_model}: {stats.llm_calls.get(VERIFY_ROLE, 0)} calls, "
         f"tokens in/out {verify_usage.input_tokens} / {verify_usage.output_tokens}"
+    )
+
+
+def save_and_print_edition(stored: StoredEdition, out_dir: Path, db_path: Path) -> None:
+    stats = stored.edition.run_stats
+    print_stats(stats)
+    typer.echo(f"Estimated cost USD: {format_cost(stats.estimated_cost_usd)}")
+    typer.echo(f"Runtime seconds: {stats.runtime_seconds}")
+    write_edition_files(stored, out_dir)
+    save_edition(db_path, stored.edition, stored.markdown)
+    typer.echo(
+        f"Edition: {out_dir / 'edition.md'}, {out_dir / 'edition.json'} (saved to {db_path})"
     )
 
 
@@ -67,28 +82,36 @@ def run(
     ] = False,
     # Typer turns the Literal into a choice: an unknown stage is a usage error (exit 2).
     until: Annotated[Stage, typer.Option(help="Last stage to run.")] = "rank",
-    debug_dir: Annotated[Path, typer.Option(help="Where stage outputs are written.")] = Path(
-        "debug"
-    ),
+    debug_dir: Annotated[
+        Path, typer.Option(help="Where stage outputs are written.")
+    ] = config.DEBUG_DIR,
+    out_dir: Annotated[
+        Path, typer.Option(help="Where edition.md and edition.json are written.")
+    ] = config.OUTPUT_DIR,
+    db: Annotated[Path, typer.Option(help="SQLite file the edition is saved to.")] = config.DB_PATH,
 ) -> None:
-    """Fetch, clean, dedup, extract, ground, verify and rank the news."""
+    """Fetch, clean, dedup, extract, ground, verify and rank the news; publish the edition."""
     logging.basicConfig(level=logging.INFO)
+    get_text: GetText
+    llm: StructuredLLM
+    verifier: StructuredLLM
     if offline:
         typer.echo("OFFLINE / FAKE LLM")
-        result = run_pipeline(
-            fixture_get_text,
-            offline_llm(),
-            offline_verifier_llm(),
-            debug_dir,
-            config.OFFLINE_FETCHED_AT,
-            until,
-        )
+        get_text, fetched_at = fixture_get_text, config.OFFLINE_FETCHED_AT
+        llm, verifier = offline_llm(), offline_verifier_llm()
     else:
         settings = Settings()
+        get_text, fetched_at = http_get_text, datetime.now(UTC)
         llm = MetaLLM(settings, settings.llm_model, config.LLM_CACHE_DIR)
         verifier = MetaLLM(settings, settings.verifier_model, config.LLM_CACHE_DIR)
-        result = run_pipeline(http_get_text, llm, verifier, debug_dir, datetime.now(UTC), until)
-    print_stats(result.stats)
+    if until == "rank":
+        stored = run_edition(
+            get_text, llm, verifier, debug_dir, fetched_at, "offline" if offline else "live"
+        )
+        save_and_print_edition(stored, out_dir, db)
+    else:
+        # An early stop is for debugging a stage: no edition is written or saved.
+        print_stats(run_pipeline(get_text, llm, verifier, debug_dir, fetched_at, until).stats)
     typer.echo(f"Debug files: {debug_dir}")
 
 

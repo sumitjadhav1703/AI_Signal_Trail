@@ -1,7 +1,8 @@
 """
 WHAT: Pydantic models for every shape of data passed between pipeline stages.
 INPUT:  plain values from connectors, dedup and the LLM response JSON
-OUTPUT: validated objects used by every later stage (clean, dedup, extract, ground, rank, digest)
+OUTPUT: validated objects used by every later stage (clean, dedup, extract, ground, rank, digest,
+        storage, api)
 WHY:    one place defines the data; ONE flat extraction model because Meta's API
         rejects discriminated unions ('oneOf' is not permitted).
 """
@@ -12,6 +13,9 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 Section = Literal["fundraising", "talent_move", "hiring", "spotlight", "irrelevant"]
+# Section keys in edition.json (plural "talent_moves" reads better as a list name).
+EditionKey = Literal["fundraising", "talent_moves", "hiring", "spotlight"]
+Mode = Literal["offline", "live"]
 
 NULL_IF_NOT_STATED = "null if not stated in the source"
 
@@ -118,6 +122,8 @@ class RunStats(BaseModel):
     verifier_model: str = ""  # Layer 2 model, shown next to its token usage
     verify_flags_added: int = 0  # items Layer 1 passed and the verifier flagged
     verify_failures: int = 0  # items the verifier could not check (kept at their Layer 1 status)
+    estimated_cost_usd: float = 0.0  # from token usage and config.PRICES_PER_MILLION
+    runtime_seconds: float = 0.0  # wall time of the whole pipeline run
 
 
 class IngestResult(BaseModel):
@@ -294,3 +300,59 @@ class PipelineResult(BaseModel):
 
     stats: RunStats
     ranked: list[RankedItem]
+
+
+class EditionItem(BaseModel):
+    """One published card: flat, stable keys a frontend can render without knowing the pipeline."""
+
+    id: str  # the cluster_id, so a card can be traced back to debug/02_clusters.json
+    section: EditionKey
+    status: Literal["verified", "needs_review"]
+    headline: str
+    summary: str
+    published_at: AwareDatetime
+    source_names: list[str]
+    source_urls: list[str]
+    company: str | None
+    round: str | None
+    amount: str | None
+    investors: list[str]
+    person: str | None
+    previous_role: str | None
+    new_role: str | None
+    stage: str | None
+    notable_roles: list[str]
+    apply_url: str | None
+    what_they_do: str | None
+    why_it_matters: str | None
+    evidence_quote: str
+    confidence: float
+    grounding_score: float | None
+    review_reasons: list[str]  # Layer 1 then Layer 2 reasons; empty when verified
+    checks: ItemChecks
+
+
+class EditionSections(BaseModel):
+    """The four digest sections; every key is always present, even when empty."""
+
+    fundraising: list[EditionItem]
+    talent_moves: list[EditionItem]
+    hiring: list[EditionItem]
+    spotlight: list[EditionItem]
+
+
+class Edition(BaseModel):
+    """One digest: the edition.json written to disk, stored in SQLite and served by the API."""
+
+    edition_id: str
+    generated_at: AwareDatetime
+    mode: Mode
+    sections: EditionSections
+    run_stats: RunStats
+
+
+class StoredEdition(BaseModel):
+    """An edition together with its rendered markdown (what storage saves and returns)."""
+
+    edition: Edition
+    markdown: str
