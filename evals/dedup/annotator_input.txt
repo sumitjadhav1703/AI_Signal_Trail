@@ -1,0 +1,95 @@
+PAIR 1
+  A: [tech.eu, 2026-12-09] Rivan Industries raises $100M
+    A UK startup which builds solar-powered plants to make synthetic natural gas today said it
+  B: [EU-Startups, 2026-12-09] Europe’s energy ambitions get a €92 million boost as Rivan Industries scales synthetic fuel production
+    Rivan Industries, a British synthetic fuels hardware manufacturer, today announced that it has completed a Series B funding round worth €92 million ($100 million) in order to support their continued expansion as it hires for over 100 roles in the next 12 months and targets 2028 for the opening of its second manufacturing facility. The round was led by Ribbit Capital, with participation from Hummingbird and existing investors Plural and IQ Capital. This investment round comes just months after Rivan closed its €28 million Series A in April 2026, as covered by EU-Startups. This brings Rivan’s to
+
+PAIR 2
+  A: [The Quantum Insider, 2026-12-08] IQM Raises EUR 82.5 Million in First Nasdaq Helsinki Share Offering
+    IQM Quantum Computers has raised EUR 82.5 million in gross proceeds through its first share
+  B: [EU-Startups, 2026-12-08] Espoo-based IQM raises €82.5 million to accelerate its path toward fault-tolerant quantum computing
+    IQM Quantum Computers, a global leader in superconducting quantum computers, announced that it has raised €82.5 million in gross proceeds through a placement of 10.5 million shares, representing approximately 5.5% of the outstanding shares in IQM prior to the placement. This is IQM’s first offering of shares on Nasdaq Helsinki, giving institutional investors, including those in the Nordics and the rest of Europe, the opportunity to take part in a capital raise in IQM’s Helsinki-listed shares. IQM was founded in 2018 and completed its dual listing on the Nasdaq Global Select Market in the U.S. 
+
+PAIR 3
+  A: [FinTech Global, 2026-12-08] Dotfile raises $12m to build self-driving compliance
+    Dotfile, a Paris-based RegTech company that helps financial institutions verify their customers, has closed a
+  B: [EU-Startups, 2026-12-08] Paris-based Dotfile raises €11.04 million to scale AI-powered compliance and expand into the US
+    Dotfile, a Paris-based compliance technology company that helps financial institutions automate customer verification and meet anti-money laundering (AML) regulations, has raised €11.04 million ($12 million) in a Series A funding round. The round was led by US investors Proofpoint Capital and Companyon Ventures, with participation from existing shareholders Seaya Ventures, Serena Capital, and Hexa. It raised €6 million in funding in September 2024. “We believe Dotfile can become the platform financial institutions rely on to run compliance across their business. We have been impressed by the t
+
+PAIR 4
+  A: [UKTN, 2026-12-08] ContextPath secures £5.01 million Seed investment led by DIG Ventures
+    ContextPath, the infrastructure platform catapulting enterprise AI agents into a new era of impact, is
+  B: [Crunchbase News, 2026-12-08] Exclusive: Ex-Meta Engineers Raise $6.5M To Help AI Keep Up with Changes At Work
+    ContextPath, a London-based startup founded by two former Meta engineers who helped build WhatsApp Business Messaging, has raised $6.5 million in its first outside funding round, it tells Crunchbase News exclusively. The startup is making its public debut with software designed to help businesses decide which tasks to automate and keep their AI tools up to date as teams change how they work. DIG Ventures led the financing. Ross Mason, DIG’s founding partner and founder and former CEO of MuleSoft, is also joining ContextPath’s board. Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future 
+
+PAIR 5
+  A: [Global Startups Insights, 2026-12-09] Dutch Startup LatentWorlds Secures $31M Seed Funding Led by Northzone
+    LatentWorlds, a Netherlands-based data infrastructure company focused on physical AI, has raised €28 million ($31
+  B: [EU-Startups, 2026-12-09] Dutch startup LatentWorlds raises €28 million for the global deployment of physical AI
+    LatentWorlds, a Dutch data infrastructure company for physical AI, has raised a €28 million ($31 million) Seed round in order to expand deployments globally, grow its product and team, and will open a new office in San Francisco in 2027. The round was led by venture firm Northzone. Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round. Angels include Vasu Sharma, ex-head of world models at Tesla; Nitin Gupta, president at RobCo; and Mehdi Ghissassi, ex-head of product at Google DeepMind. Cristian Meo, CEO and Founder
+
+PAIR 6
+  A: [tech.eu, 2025-03-06] UK's Citizens of Soil raises £1.8M for premium olive oil production
+    UK-based extra virgin olive oil company Citizens of Soil has secured £1.8 million in Seed
+  B: [EU-Startups, 2026-12-09] British olive oil brand Citizens of Soil raises €3.5 million to fuel UK and US expansion
+    Citizens of Soil, an extra virgin olive oil brand founded by husband-and-wife team Sarah and Michael Vachon, has raised €3.5 million (£3 million) to accelerate its UK growth and expand into the US – following a period of rapid growth across supermarket retail and its direct-to-consumer Olive Oil Club. The investment round was led by Growth Partner. With FIGR Ventures reinvesting alongside DOEN Ventures, Rianta Capital and angel investors. This follows their €2.1 million Seed round in March 2025, as covered by EU-Startups, and takes total funding to €6.7 million (£5.6 million). Sarah Vachon, co
+
+PAIR 7
+  A: [Daily AI Brief, 2026-12-08] Concept raises $18M seed led by a16z for an AI agent onboarded like a new hire
+    Concept, which calls itself an applied AI research company, has emerged from stealth with $18
+  B: [Crunchbase News, 2026-12-08] Exclusive: Ex-Meta Engineers Raise $6.5M To Help AI Keep Up with Changes At Work
+    ContextPath, a London-based startup founded by two former Meta engineers who helped build WhatsApp Business Messaging, has raised $6.5 million in its first outside funding round, it tells Crunchbase News exclusively. The startup is making its public debut with software designed to help businesses decide which tasks to automate and keep their AI tools up to date as teams change how they work. DIG Ventures led the financing. Ross Mason, DIG’s founding partner and founder and former CEO of MuleSoft, is also joining ContextPath’s board. Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future 
+
+PAIR 8
+  A: [Daily AI Brief, 2026-12-08] Concept raises $18M seed led by a16z for an AI agent onboarded like a new hire
+    Concept, which calls itself an applied AI research company, has emerged from stealth with $18
+  B: [UKTN, 2026-12-08] ContextPath secures £5.01 million Seed investment led by DIG Ventures
+    ContextPath, the infrastructure platform catapulting enterprise AI agents into a new era of impact, is
+
+PAIR 9
+  A: [EU-Startups, 2026-12-09] Trame Labs secures €3.6 million to make AI-powered finance reliable and auditable
+    Trame Labs, a French FinTech platform that acts as an autonomous Finance Engineer, has raised €3.6 million ($4 million) to grow the engineering and sales teams, extend the product and its integrations, and expand internationally. The funding came from an international syndicate led by SISTAFUND, alongside Passion Capital and Arāya Ventures. “A CFO rebuilt their budgeting tool with Claude Code in a weekend. I asked one question: if a number surprises you, can you trace how it was calculated?” says Mathilde Dujon, co-founder and CEO of Trame Labs. Trame Labs’ funding comes amid a series of Europ
+  B: [EU-Startups, 2026-12-09] Spain’s Burger Index secures €3.6 million to unify the world’s online food and grocery data
+    Burger Index, an AI data infrastructure startup based in Madrid, today announced a €3.6 million ($4 million) Seed funding round to build the answer engine for online food and grocery data, enabling businesses to access and query live and historical data from a single database. The round was led by Vision Ventures, with participation from Sparking Capital and Optiscape. Wassim Berro, Founder and CEO of Burger Index, says: “Google organised the world’s information. OpenAI changed how we interact with it. While consumers have benefited enormously from these advances, our mission at Burger Index i
+
+PAIR 10
+  A: [Crunchbase News, 2026-12-09] Along With Frontier Labs, These Are The Other Leading Startup Sectors Where Funding More Than Doubled In 2026
+    Foundational AI, robotics and aerospace were standout industries for venture investment in 2026, with funding to those sectors more than doubling and in the case of the first example, more than tripling, Crunchbase data shows. Frontier labs raised a significant proportion of global startup funding in 2026, led by OpenAI and Anthropic. Funding to the sector totaled $325 billion year-to-date, up 275% year over year, driven in large part by investments from private equity and corporate investors. The industry also notched the largest IPO on record when Anthropic last month went public, raising mo
+  B: [EU-Startups, 2026-12-09] Trame Labs secures €3.6 million to make AI-powered finance reliable and auditable
+    Trame Labs, a French FinTech platform that acts as an autonomous Finance Engineer, has raised €3.6 million ($4 million) to grow the engineering and sales teams, extend the product and its integrations, and expand internationally. The funding came from an international syndicate led by SISTAFUND, alongside Passion Capital and Arāya Ventures. “A CFO rebuilt their budgeting tool with Claude Code in a weekend. I asked one question: if a number surprises you, can you trace how it was calculated?” says Mathilde Dujon, co-founder and CEO of Trame Labs. Trame Labs’ funding comes amid a series of Europ
+
+PAIR 11
+  A: [Crunchbase News, 2026-12-04] The Week’s 10 Biggest Funding Rounds: Pair Of $3B AI Megadeals Lead Busy Lineup
+    Want to keep track of the largest startup funding deals in 2026 with our curated list of $100 million-plus venture deals to U.S.-based companies? Check out The Crunchbase Megadeals Board. This is a weekly feature that runs down the week’s Top 10 announced funding rounds in the U.S. Check out last week’s biggest funding deal roundup here. This week brought a bevy of ultra-large funding rounds, primarily for startups with an AI bent. AI infrastructure unicorn Baseten and enterprise AI platform Cognition led the pack, each pulling in $3 billion in new funding. Startups also attracted considerable
+  B: [EU-Startups, 2026-12-09] Europe’s energy ambitions get a €92 million boost as Rivan Industries scales synthetic fuel production
+    Rivan Industries, a British synthetic fuels hardware manufacturer, today announced that it has completed a Series B funding round worth €92 million ($100 million) in order to support their continued expansion as it hires for over 100 roles in the next 12 months and targets 2028 for the opening of its second manufacturing facility. The round was led by Ribbit Capital, with participation from Hummingbird and existing investors Plural and IQ Capital. This investment round comes just months after Rivan closed its €28 million Series A in April 2026, as covered by EU-Startups. This brings Rivan’s to
+
+PAIR 12
+  A: [Crunchbase News, 2026-12-03] 11 Companies Raised More Than Half Of November’s $50B In Startup Funding
+    Global venture funding rose 18% year over year to $50 billion in November, Crunchbase data shows. More than half of that money went to just 11 AI-related companies, each of which raised at least $500 million after already raising capital earlier this year. While the month’s biggest deal — Anthropic’s record-setting IPO — happened outside the private markets, it was its top rival that raised the largest private company funding last month. That was OpenAI, whose $11 billion first tranche close accounted for more than a fifth of the month’s venture funding on its own.1 Even so, OpenAI lowered its
+  B: [EU-Startups, 2026-12-08] Paris-based Dotfile raises €11.04 million to scale AI-powered compliance and expand into the US
+    Dotfile, a Paris-based compliance technology company that helps financial institutions automate customer verification and meet anti-money laundering (AML) regulations, has raised €11.04 million ($12 million) in a Series A funding round. The round was led by US investors Proofpoint Capital and Companyon Ventures, with participation from existing shareholders Seaya Ventures, Serena Capital, and Hexa. It raised €6 million in funding in September 2024. “We believe Dotfile can become the platform financial institutions rely on to run compliance across their business. We have been impressed by the t
+
+PAIR 13
+  A: [Crunchbase News, 2026-12-08] Exclusive: Ex-Meta Engineers Raise $6.5M To Help AI Keep Up with Changes At Work
+    ContextPath, a London-based startup founded by two former Meta engineers who helped build WhatsApp Business Messaging, has raised $6.5 million in its first outside funding round, it tells Crunchbase News exclusively. The startup is making its public debut with software designed to help businesses decide which tasks to automate and keep their AI tools up to date as teams change how they work. DIG Ventures led the financing. Ross Mason, DIG’s founding partner and founder and former CEO of MuleSoft, is also joining ContextPath’s board. Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future 
+  B: [EU-Startups, 2026-12-08] EXCLUSIVE: UK startup helloBill emerges from stealth with €4.1 million to put AI in charge of household bills
+    UK AI startup helloBill has emerged from stealth today with €4.1 million (£3.5 million) in funding to launch a personal AI agent designed to take on the work of managing household bills – integrating with GoCardless’ agentic commerce technology into a consumer-facing service. Backers include Haatch Ventures, Side by Side, Wealth Club and Mark Blandford; founder of online betting company Sportingbet. The funding was secured in Q1 2026 but is being made public today. Elliott Herrod-Taylor, founder and CEO of helloBill, says: “For decades, consumers have been expected to do all the work of keepin
+
+PAIR 14
+  A: [tech.eu, 2026-12-09] Rivan Industries raises $100M
+    A UK startup which builds solar-powered plants to make synthetic natural gas today said it
+  B: [EU-Startups, 2026-12-09] Dutch startup LatentWorlds raises €28 million for the global deployment of physical AI
+    LatentWorlds, a Dutch data infrastructure company for physical AI, has raised a €28 million ($31 million) Seed round in order to expand deployments globally, grow its product and team, and will open a new office in San Francisco in 2027. The round was led by venture firm Northzone. Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round. Angels include Vasu Sharma, ex-head of world models at Tesla; Nitin Gupta, president at RobCo; and Mehdi Ghissassi, ex-head of product at Google DeepMind. Cristian Meo, CEO and Founder
+
+PAIR 15
+  A: [The Quantum Insider, 2026-12-08] IQM Raises EUR 82.5 Million in First Nasdaq Helsinki Share Offering
+    IQM Quantum Computers has raised EUR 82.5 million in gross proceeds through its first share
+  B: [EU-Startups, 2026-12-09] Europe’s energy ambitions get a €92 million boost as Rivan Industries scales synthetic fuel production
+    Rivan Industries, a British synthetic fuels hardware manufacturer, today announced that it has completed a Series B funding round worth €92 million ($100 million) in order to support their continued expansion as it hires for over 100 roles in the next 12 months and targets 2028 for the opening of its second manufacturing facility. The round was led by Ribbit Capital, with participation from Hummingbird and existing investors Plural and IQ Capital. This investment round comes just months after Rivan closed its €28 million Series A in April 2026, as covered by EU-Startups. This brings Rivan’s to
+
+PAIR 16
+  A: [FinTech Global, 2026-12-08] Dotfile raises $12m to build self-driving compliance
+    Dotfile, a Paris-based RegTech company that helps financial institutions verify their customers, has closed a
+  B: [EU-Startups, 2026-12-08] EXCLUSIVE: UK startup helloBill emerges from stealth with €4.1 million to put AI in charge of household bills
+    UK AI startup helloBill has emerged from stealth today with €4.1 million (£3.5 million) in funding to launch a personal AI agent designed to take on the work of managing household bills – integrating with GoCardless’ agentic commerce technology into a consumer-facing service. Backers include Haatch Ventures, Side by Side, Wealth Club and Mark Blandford; founder of online betting company Sportingbet. The funding was secured in Q1 2026 but is being made public today. Elliott Herrod-Taylor, founder and CEO of helloBill, says: “For decades, consumers have been expected to do all the work of keepin

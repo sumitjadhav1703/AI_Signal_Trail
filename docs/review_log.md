@@ -141,3 +141,22 @@ No blockers. 708 passed; all endpoints checked under uvicorn (404 / 422 / 200 / 
 | m11 | minor | determinism test cannot fail; missing tests (escaping, 0-published not saved, api logging, .env location) | FIXED: new tests for each; determinism test kept (cheap guard against e.g. set ordering) |
 
 Round 1 result: all FIXED rows implemented (739 passed). One stale Phase 2 test (one cap for all items) updated to count verified and flagged against their own caps. Real run for examples/: 0 flagged published (both flagged HN posts older than MAX_AGE_DAYS); offline edition shows the Dotfile card marked. No round 2 needed.
+
+## Phase 4 — reviewer round 1
+No blockers. 802 passed; scope clean; one TF-IDF fit verified equivalent to a per-pair production fit (<0.005).
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M1 | major | `seeking` leaks: done-verbs remain (Rivan claim sentence untouched, Fly Media "has now raised", Burger Index "announced a ... led by", ContextPath "Raise"); LIVE 4/8 measured the leak; DONE_VERBS test tautological | FIXED: ordered longest-first rewrite map + independent LEAK guard (leaky case -> None, not counted) + test with the LEAK regex over every real case; side effects (lower-case in titles, other companies' facts changed, past rounds made planned, verb-less done-meaning) stated in report |
+| M2 | major | "code caught 100%" circular; missing "number belongs to another fact" error (4.5b) | FIXED: `misattributed_amount` corruption (another money mention from the same cluster); report says literal kinds are caught by construction and either == code there |
+| M3 | major | report: no interpretation, extractor model missing, card mix, narrow seeding, untracked | FIXED: interpretation + limits section, both models, card mix (sections, single-article), seeding values; committed from a live run |
+| m1 | minor/major | 0.75 not justified by the table (plateau 0.45-0.75); precision rests on few hard negatives; "labs"/"industries" give false subject boost (production bug); gates decide 4 negatives; config comment "true dups >= 0.84" stale; decisions.md "user-labelled" stale | FIXED: "labs", "industries" added to DEDUP_TITLE_STOP_WORDS (+test); per-pair "decided by" column (score / same source / time window); report text: 0.75 = strict end of the plateau, kept for precision per Phase 1 near-miss table; comments/docs corrected |
+| m2 | minor | positives not production-like (other outlets, headline + 15 words, company-name search) | FIXED in report limits (no code change possible without full texts) |
+| labels | minor | annotator prompt/input not stored; user override of 6C not recorded | FIXED: evals/dedup/annotator_prompt.md + annotator_input.txt; docs/decisions.md entry |
+| m3 | minor | wrong_amount multiplies only the first number ("€10.8 million ($4 million)") | FIXED: every number in the amount multiplied |
+| m4 | minor | swapped_company leaves a short name in the headline | REJECTED: the card still claims the wrong company, which is the error under test; noted in report |
+| m5 | minor | correct_cards filters after verify (verifier false flags would vanish) | FIXED: filter on Layer 1 only |
+| m6 | minor | predict_same dead (only tests use it); `predicted` untested | FIXED: predict_same removed, tests target `predicted` |
+| m7 | minor | llm_failed via message-prefix string | FIXED: from RunStats.verify_failures |
+| m8 | minor | tests that cannot fail (monotone recall, fixed counts) | REJECTED except DONE_VERBS (replaced by the LEAK test): cheap regression guards |
+| variety | minor | swapped_company always "Bild AI"; fixed investor/role | FIXED: company taken from the next card (rotating); fixed investor/role noted in report |

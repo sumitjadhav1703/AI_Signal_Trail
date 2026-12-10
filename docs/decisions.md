@@ -50,3 +50,9 @@ Threshold 0.75 sits between 0.702 and 0.839. Trade-off: higher threshold = fewer
 under one headline = wrong published fact) but more missed duplicates (same story listed twice = cosmetic).
 We prefer missed duplicates. Small hand-made set; Phase 4 sweeps the threshold on user-labelled pairs.
 Today's real fixtures contain no true cross-outlet duplicate (0 merges).
+
+## Phase 4: dedup labels by a model (user decision, 2026-12-10)
+AGENT_PLAN 6C says the labels must come from the user. Asked to label 16 pairs, the user answered "use strong model and
+test this out do not ask me". So an independent Claude Opus annotator labelled them (prompt + exact input stored in
+evals/dedup/). Dedup uses no LLM, so the metric is not circular, but labels are model labels, not human labels, and
+the same model family chose the stories. The README and evals/report.md say so.
