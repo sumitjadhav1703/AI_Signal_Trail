@@ -285,6 +285,7 @@ evals/        dedup P/R/F1 sweep, seeded-error eval, report.md (not imported by 
 scripts/      smoke_llm.py (provider check), record_llm_fixtures.py (re-record the offline answers)
 examples/     edition.md + edition.json from a real run
 docs/         decisions, per-phase interface contracts, review log
+demo/         demo video: narration script, local TTS script, Remotion scenes (see demo/README.md)
 ```
 
 Every module starts with a WHAT / INPUT / OUTPUT / WHY docstring. All Pydantic models are in `models.py` and all

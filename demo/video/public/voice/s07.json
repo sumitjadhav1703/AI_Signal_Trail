@@ -1,0 +1,30 @@
+{
+ "duration": 25.18,
+ "sentences": [
+  {
+   "text": "The API has two endpoints.",
+   "start": 0.0,
+   "end": 2.3
+  },
+  {
+   "text": "A POST generates an edition and saves it to SQLite.",
+   "start": 2.62,
+   "end": 6.52
+  },
+  {
+   "text": "A GET returns the latest one, as JSON or Markdown.",
+   "start": 6.84,
+   "end": 11.29
+  },
+  {
+   "text": "In the edition, verified stories come first, and the flagged one is marked, with its reason.",
+   "start": 11.61,
+   "end": 17.36
+  },
+  {
+   "text": "Every card in the JSON carries its status and both check results, so a website can show why a story is flagged.",
+   "start": 17.68,
+   "end": 25.18
+  }
+ ]
+}

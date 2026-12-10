@@ -1,0 +1,19 @@
+OFFLINE / FAKE LLM
+Fetched Crunchbase News: 10 articles
+Fetched EU-Startups: 10 articles
+Fetched HN Jobs: 20 articles
+Duplicates merged: 0
+Clusters: 40
+Extracted: 40
+Irrelevant: 11
+Verify flags added: 0
+Verifier failures: 0
+Needs review (before rank): 3
+Published: 13
+LLM calls: 66 (cache hits: 0)
+Tokens in/out: 6600 / 3300
+Verifier fake-verifier: 26 calls, tokens in/out 2600 / 1300
+Estimated cost USD: 0.000000
+Runtime seconds: 0.3
+Edition: /Users/sumitjadhav/internship_project/output/edition.md, /Users/sumitjadhav/internship_project/output/edition.json (saved to /Users/sumitjadhav/internship_project/editions.db)
+Debug files: /Users/sumitjadhav/internship_project/debug

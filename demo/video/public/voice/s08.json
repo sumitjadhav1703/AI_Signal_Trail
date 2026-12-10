@@ -1,0 +1,35 @@
+{
+ "duration": 25.75,
+ "sentences": [
+  {
+   "text": "There are one thousand and three tests, and they all run offline, without an API key.",
+   "start": 0.0,
+   "end": 5.575
+  },
+  {
+   "text": "Some limits: deduplication is word-based, so a headline without the company name can be missed.",
+   "start": 5.895,
+   "end": 11.845
+  },
+  {
+   "text": "The evaluation sets are small.",
+   "start": 12.165,
+   "end": 14.415
+  },
+  {
+   "text": "And names that appear only in a summary aren't checked.",
+   "start": 14.735,
+   "end": 17.985
+  },
+  {
+   "text": "Next would be embeddings for deduplication, and a larger, human-labelled test set.",
+   "start": 18.305,
+   "end": 23.73
+  },
+  {
+   "text": "Thanks for watching.",
+   "start": 24.05,
+   "end": 25.75
+  }
+ ]
+}

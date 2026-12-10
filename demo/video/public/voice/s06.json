@@ -1,0 +1,40 @@
+{
+ "duration": 45.32,
+ "sentences": [
+  {
+   "text": "But code only knows that a word is in the text, not what the sentence means.",
+   "start": 0.0,
+   "end": 4.7
+  },
+  {
+   "text": "Rivan's article says it closed a twenty-eight million euro Series A in April, and has now raised ninety-two million.",
+   "start": 5.02,
+   "end": 12.27
+  },
+  {
+   "text": "A card claiming the new Series B was twenty-eight million passes the code check, because every word is there.",
+   "start": 12.59,
+   "end": 19.215
+  },
+  {
+   "text": "So a second, different model reads each claim next to the source sentences, and answers supported, unsupported, or unclear.",
+   "start": 19.535,
+   "end": 27.26
+  },
+  {
+   "text": "Here it answers unsupported, so the card goes to review.",
+   "start": 27.58,
+   "end": 31.305
+  },
+  {
+   "text": "It can add a flag, but never remove one.",
+   "start": 31.625,
+   "end": 34.475
+  },
+  {
+   "text": "On seeded errors, it caught all eight amounts taken from the wrong place, and all eight rounds that were only being sought, with no false flags on twenty-six correct cards.",
+   "start": 34.795,
+   "end": 45.32
+  }
+ ]
+}

@@ -216,3 +216,14 @@ NOT CHANGED (README limitations): comma decimals, generic-name dedup boost, down
 | R5 | minor | code fences / `***` / HTML at line start not escaped | FIXED: added to BLOCK_MARKER |
 | nit | minor | smoke_llm logs the API message on non-401 errors | REJECTED: the 400 message ("'oneOf' is not permitted") is what the smoke test exists to show; 401 bodies stay hidden |
 | nit | minor | cache-write test relies on chmod (fails as root) | REJECTED: tests never run as root here; noted |
+
+## Demo video review (2026-12-11)
+One reviewer (frames every 2 s + per-sentence frames, ebur128, sync against sentence timings, every number checked
+against repo files). FIXED: dedup narration called the boosts "small" while pair 3 is 0.52 base + 0.30 boosts (now
+shown and said as 0.52 + 0.10 + 0.20); never said both real runs merged 0 (now said, eval pairs named); "this round"
+pointed at the wrong round in the Rivan example; 29 relevant -> 13 published unexplained (rank cap now said and
+shown); 0.75 shown without the eval's own caveat (footnote: lower thresholds score higher here, kept for the 0.70
+near-miss); verifier verdict never spoken; loudness -25.7 -> -16 LUFS; sentence pause 0.18 -> 0.32 s; contractions;
+captions show digits; sequential panel swaps; two early cues; 16-17 px text -> 19 px; quote tint too close to fact
+tint; S1 "every fact" -> "key facts"; S7 empty first seconds and hard-wrapped JSON; rendered edition.md added.
+REJECTED: cut the end card (2.5 s, gives the doc pointers); a scan sweep before "not found" (adds motion, no meaning).

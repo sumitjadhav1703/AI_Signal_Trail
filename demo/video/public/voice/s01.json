@@ -1,0 +1,25 @@
+{
+ "duration": 17.86,
+ "sentences": [
+  {
+   "text": "This is a news digest pipeline for startup news.",
+   "start": 0.0,
+   "end": 3.375
+  },
+  {
+   "text": "It reads Crunchbase News, EU-Startups, and the Hacker News jobs page, and turns them into one short edition.",
+   "start": 3.695,
+   "end": 10.82
+  },
+  {
+   "text": "Writing the summaries is the easy part.",
+   "start": 11.14,
+   "end": 13.99
+  },
+  {
+   "text": "The real work is proving that each key fact is in the source.",
+   "start": 14.31,
+   "end": 17.86
+  }
+ ]
+}

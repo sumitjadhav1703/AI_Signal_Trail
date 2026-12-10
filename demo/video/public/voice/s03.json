@@ -1,0 +1,25 @@
+{
+ "duration": 26.51,
+ "sentences": [
+  {
+   "text": "This is one end-to-end run, in offline mode.",
+   "start": 0.0,
+   "end": 3.4
+  },
+  {
+   "text": "The feeds come from saved copies, and the model answers are replayed from a real earlier run, so it's free and repeatable.",
+   "start": 3.72,
+   "end": 11.47
+  },
+  {
+   "text": "Every stage writes a file to the debug folder, so any card can be traced back to its article.",
+   "start": 11.79,
+   "end": 17.715
+  },
+  {
+   "text": "The live run, with the real models, made the edition in the examples folder: sixty-seven model calls, for about one point three cents.",
+   "start": 18.035,
+   "end": 26.51
+  }
+ ]
+}

@@ -16,3 +16,7 @@ output/
 # Brief + private plan: kept locally, not published
 AI Engineer Intern*.pdf
 AGENT_PLAN.md
+
+# demo video: local TTS venv and generated voice audio (re-create with demo/tts/speak.py)
+demo/tts/.venv/
+demo/video/public/voice/*.wav

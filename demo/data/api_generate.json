@@ -1,0 +1,15 @@
+{
+  "edition_id": "20261210T090000Z-offline",
+  "mode": "offline",
+  "run_stats": {
+    "articles_fetched": {
+      "Crunchbase News": 10,
+      "EU-Startups": 10,
+      "HN Jobs": 20
+    },
+    "duplicates_merged": 0,
+    "items_published": 13,
+    "needs_review": 3,
+    "estimated_cost_usd": 0.0
+  }
+}

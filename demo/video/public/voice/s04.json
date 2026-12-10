@@ -1,0 +1,75 @@
+{
+ "duration": 75.385,
+ "sentences": [
+  {
+   "text": "Now deduplication.",
+   "start": 0.0,
+   "end": 1.9
+  },
+  {
+   "text": "Tracking parameters are stripped from links first.",
+   "start": 2.22,
+   "end": 5.245
+  },
+  {
+   "text": "Then every pair of articles from different outlets, published within seventy-two hours, gets a score.",
+   "start": 5.565,
+   "end": 11.74
+  },
+  {
+   "text": "Text similarity and title overlap give the base, and a shared amount or company name adds a boost.",
+   "start": 12.06,
+   "end": 18.285
+  },
+  {
+   "text": "At zero point seven five or above, the two merge into one story.",
+   "start": 18.605,
+   "end": 23.055
+  },
+  {
+   "text": "Neither run had two outlets on the same story, so I tested merging on sixteen extra pairs, labelled by a separate model.",
+   "start": 23.375,
+   "end": 31.6
+  },
+  {
+   "text": "FinTech Global and EU-Startups both report Dotfile's round, one in dollars, one in euros.",
+   "start": 31.92,
+   "end": 38.17
+  },
+  {
+   "text": "Text and title give zero point five two.",
+   "start": 38.49,
+   "end": 41.415
+  },
+  {
+   "text": "The shared amount adds zero point one, and Dotfile in both titles adds zero point two.",
+   "start": 41.735,
+   "end": 47.36
+  },
+  {
+   "text": "That's zero point eight two, so it merges.",
+   "start": 47.68,
+   "end": 50.53
+  },
+  {
+   "text": "On these pairs, precision is one point oh, and recall is zero point eight.",
+   "start": 50.85,
+   "end": 55.65
+  },
+  {
+   "text": "Lower thresholds score higher on this small set, but a funding story and a new-CFO story about one company once reached zero point seven, so I kept zero point seven five.",
+   "start": 55.97,
+   "end": 67.245
+  },
+  {
+   "text": "One pair, two different rounds of the same company, scores zero point eight three.",
+   "start": 67.565,
+   "end": 72.54
+  },
+  {
+   "text": "Only the time window keeps it apart.",
+   "start": 72.86,
+   "end": 75.385
+  }
+ ]
+}

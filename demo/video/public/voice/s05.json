@@ -1,0 +1,45 @@
+{
+ "duration": 36.59,
+ "sentences": [
+  {
+   "text": "After extraction, plain code checks every card.",
+   "start": 0.0,
+   "end": 3.5
+  },
+  {
+   "text": "The links must come from the cluster.",
+   "start": 3.82,
+   "end": 6.145
+  },
+  {
+   "text": "The quote must appear word for word in an article.",
+   "start": 6.465,
+   "end": 9.64
+  },
+  {
+   "text": "And each key fact, the company, the amount, the round, the investors, must appear in the source.",
+   "start": 9.96,
+   "end": 15.735
+  },
+  {
+   "text": "In the test data, I planted one mistake: Dotfile's amount was changed from eleven point oh four million euros to fifteen million.",
+   "start": 16.055,
+   "end": 24.48
+  },
+  {
+   "text": "The code looks for fifteen million, doesn't find it, and marks the card as needs review.",
+   "start": 24.8,
+   "end": 30.325
+  },
+  {
+   "text": "It isn't published as fact.",
+   "start": 30.645,
+   "end": 32.695
+  },
+  {
+   "text": "It's shown after the verified stories, with the reason.",
+   "start": 33.015,
+   "end": 36.59
+  }
+ ]
+}
