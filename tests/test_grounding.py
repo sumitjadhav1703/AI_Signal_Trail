@@ -240,7 +240,6 @@ def test_amount_in_text_finds_same_amount_in_other_format(amount: str, text: str
         ("$30–50 billion", "Acme is valued at $30–40 billion."),  # invented range
         ("$30 billion", "Acme is valued at $30–40 billion."),
         ("$25M", "Acme raised A$25 million."),  # Australian dollars, not US
-        ("$25M", "Acme raised US$25 million."),
         ("$2 trillion", "Acme raised $2 today."),  # the unit is part of the amount
     ],
 )
@@ -789,3 +788,23 @@ def test_stage_found_in_source_is_checked_and_passes() -> None:
     result = grounded(make_hiring_item(), HN_CLUSTER)
     assert "stage: seed-stage" in result.checks.code.facts_checked
     assert not result.needs_review
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Acme Robotics raised a $20M Series A, valuing it at US$900 million.",
+        "Acme Robotics raised a $20M Series A at an A$900M valuation.",
+        "Acme Robotics raised a $20M Series A and targets $300–400 million in revenue.",
+        "Acme Robotics raised a $20M Series A and targets $300M–400M in revenue.",
+    ],
+)
+def test_amount_the_checker_cannot_read_in_the_summary_is_flagged(summary: str) -> None:
+    # Fail closed: a currency sign with a number we cannot parse is not verified, so it flags.
+    result = grounded(make_item(summary=summary))
+    assert result.needs_review is True
+
+
+def test_us_dollar_amount_matches_the_same_amount_in_the_source() -> None:
+    assert amount_in_text("US$20 million", "Acme raised US$20 million in a Series A.")
+    assert amount_in_text("$20 million", "Acme raised US$20 million in a Series A.")

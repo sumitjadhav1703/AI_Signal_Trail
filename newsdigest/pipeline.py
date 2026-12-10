@@ -41,6 +41,16 @@ logger = logging.getLogger(__name__)
 
 Stage = Literal["dedup", "extract", "ground", "verify", "rank"]  # the last stage a run executes
 
+# The debug file each stage writes, in pipeline order.
+STAGE_FILES = (
+    "01_articles.json",
+    "02_clusters.json",
+    "03_extracted.json",
+    "04_grounded.json",
+    "04b_verified.json",
+    "05_ranked.json",
+)
+
 
 def ingest(sources: list[Source], get_text: GetText, fetched_at: datetime) -> IngestResult:
     """Fetch and clean every source; a failing source is logged and skipped."""
@@ -77,8 +87,9 @@ def write_debug_json(path: Path, items: Sequence[BaseModel]) -> None:
 
 def clear_debug_json(debug_dir: Path) -> None:
     """Delete the stage files of an earlier run: a stale 05_ranked.json would look current."""
-    for stage_file in debug_dir.glob("*.json"):  # only *.json: other files are the user's
-        stage_file.unlink()
+    # Only our own file names: --debug-dir may hold the user's files, JSON included.
+    for name in STAGE_FILES:
+        (debug_dir / name).unlink(missing_ok=True)
 
 
 def run_pipeline(

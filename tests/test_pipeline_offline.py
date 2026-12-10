@@ -457,3 +457,27 @@ def test_source_whose_items_are_all_dropped_by_cleaning() -> None:
     others = [name for name in SOURCE_NAMES if name != emptied.name]
     assert {article.source_name for article in result.articles} == set(others)
     assert result.stats.articles_after_cleaning == len(result.articles)
+
+
+def test_debug_cleanup_never_deletes_files_it_did_not_write(tmp_path: Path) -> None:
+    # --debug-dir may point at a folder with the user's own JSON files.
+    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "05_ranked.json").write_text("[]", encoding="utf-8")  # stale stage file
+    result = CliRunner().invoke(
+        cli.app,
+        [
+            "run",
+            "--offline",
+            "--until",
+            "dedup",
+            "--debug-dir",
+            str(tmp_path),
+            "--out-dir",
+            str(tmp_path / "out"),
+            "--db",
+            str(tmp_path / "e.db"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "package.json").exists()
+    assert not (tmp_path / "05_ranked.json").exists()

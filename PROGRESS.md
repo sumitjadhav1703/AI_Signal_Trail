@@ -58,6 +58,7 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - [x] ruff + mypy clean, pytest green with no keys (848 passed)
 - [x] secrets scan of git history (git log -p: only empty MODEL_API_KEY= and a fake test key; .env never committed)
 - [x] final reviewer audit against PDF brief + AGENT_PLAN §10 (docs/review_log.md: 3 code fixes, docs fixed)
+- [x] line-by-line audit of the whole codebase (3 parallel auditors, 2026-12-11): ~35 bugs + ~25 edge cases fixed test-first (eb0216d tests, 61953ce + follow-up fixes); reviewer round found 5 more (fail-closed free-text amounts, US$, unit ranges, debug-dir cleanup, markdown fences): fixed. 1003 passed; offline output and eval numbers unchanged
 - [ ] demo video recorded (user)
 - Final real run 2026-12-10 (afternoon): EU-Startups answered 403 on robots.txt -> skipped by design; examples/ kept from the morning run with all 3 sources (README limitation).
 - [x] brief PDF + AGENT_PLAN.md untracked + gitignored (a32edd7); user chose to keep git history (both remain in old commits)

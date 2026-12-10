@@ -11,6 +11,7 @@ from newsdigest.digest import (
     SECTION_KEYS,
     build_edition,
     edition_to_json,
+    one_line,
     render_markdown,
     to_edition_item,
 )
@@ -477,3 +478,10 @@ def test_digest_and_seeded_eval_share_one_reasons_helper(monkeypatch: pytest.Mon
 
     monkeypatch.setattr(ItemChecks, "all_reasons", lambda self: ["from the shared helper"])
     assert to_edition_item(flagged_ranked()).review_reasons == ["from the shared helper"]
+
+
+@pytest.mark.parametrize("start", ["```python", "~~~", "***", "<div>"])
+def test_summary_starting_with_a_fence_rule_or_html_stays_plain_text(start: str) -> None:
+    line = one_line(f"{start} Acme raises $5M")
+    assert line.startswith("\\")
+    assert line.replace("\\", "", 1) == f"{start} Acme raises $5M"

@@ -195,3 +195,24 @@ Brief + §10: all PASS except video (user) — 848 passed, ruff/mypy clean, offl
 | m8 | minor | undated article ranks first | FIXED in README limitations (already marked "(date estimated)") |
 | m9 | minor | feedparser DeprecationWarning from updated_parsed fallback | REJECTED for now: works in the pinned feedparser 6.0.14; noted as future work |
 | m10 | minor | brief PDF + AGENT_PLAN.md committed | OPEN: user decides before pushing anywhere public |
+
+## Line-by-line audit (2026-12-11, after Phase 5)
+Three read-only auditors (ingest+dedup, LLM+grounding, output+API+evals) read every line; fixes test-first in two
+parallel batches (tests eb0216d, fixes 61953ce). Highlights FIXED: verifier outage warning never fired (compared
+per-item failures with per-call counts); a failed cache write threw away a paid answer; amount ranges / foreign
+dollars / trillion / MM; unicode variants (NFD, soft hyphen, U+2010); case-colliding verifier claims; snippet cap
+dropping a claim's only sentence; FakeLLM prefix match; HN age offsets; robots BOM; relative RSS links; entities and
+tags in titles; URL query re-encoding; input-order-dependent exact-URL merge; stale debug files; markdown markers
+and `<`/`>` in links; storage fallback past a corrupt row; not-SQLite db -> 404/500 with a clear message; concurrent
+POST -> 409; negative cost; record script refusing partial fixtures; smoke script key handling; eval table cells.
+NOT CHANGED (README limitations): comma decimals, generic-name dedup boost, download size cap, claim_in_text refactor.
+
+| ID | Sev | Reviewer finding on the fix round | Resolution |
+|---|---|---|---|
+| R1 | major | new AMOUNT regex skipped `US$`/`A$`/ranges in headline/summary, so invented amounts there passed | FIXED: fail closed — any currency sign + number AMOUNT cannot read counts as unverified (test_amount_the_checker_cannot_read_in_the_summary_is_flagged) |
+| R2 | major | `US$` treated as foreign, so correct US$ amounts flagged | FIXED: `(?:US)?` before the symbol; test row corrected |
+| R3 | minor | range with units on both ends ("$30M–40M") still parsed | FIXED: optional unit inside the range lookahead |
+| R4 | major | clear_debug_json deleted every *.json in a user-supplied --debug-dir | FIXED: deletes only the 6 STAGE_FILES names (test_debug_cleanup_never_deletes_files_it_did_not_write) |
+| R5 | minor | code fences / `***` / HTML at line start not escaped | FIXED: added to BLOCK_MARKER |
+| nit | minor | smoke_llm logs the API message on non-401 errors | REJECTED: the 400 message ("'oneOf' is not permitted") is what the smoke test exists to show; 401 bodies stay hidden |
+| nit | minor | cache-write test relies on chmod (fails as root) | REJECTED: tests never run as root here; noted |

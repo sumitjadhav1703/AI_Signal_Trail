@@ -26,10 +26,11 @@ logger = logging.getLogger(__name__)
 # Single words are skipped: too often a sentence start or a generic term ("The", "AI", "CEO").
 NAME_RUN = re.compile(r"\b[A-Z]\w*(?:\s+[A-Z]\w*)+")
 # A money amount: "$25M", "$25 million", "€3.5 million", "£1,200,000".
-# No letter before the symbol: "A$", "C$", "HK$", "US$" are other currencies, not "$".
-# No "-"/"–" + digit after the number: "$30–40 billion" is a range, not "$30".
+# "US$" is the US dollar; any other letter before the symbol ("A$", "C$", "HK$") is another
+# currency, not "$". A range ("$30–40 billion", "$30M–40M") is not an amount: nothing to compare.
 AMOUNT = re.compile(
-    r"(?<![A-Za-z])([$€£])\s?(\d[\d,]*(?:\.\d+)?)(?![\d.,]*\s?[-–]\s?\d)"
+    r"(?<![A-Za-z])(?:US)?([$€£])\s?(\d[\d,]*(?:\.\d+)?)"
+    r"(?![\d.,]*\s?[A-Za-z]*\s?[-–]\s?[$€£]?\d)"
     r"\s?(trillion|billion|million|tn|bn|mn|mm|m|b|k)?\b",
     re.IGNORECASE,
 )

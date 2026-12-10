@@ -38,6 +38,9 @@ PLAIN_PUNCTUATION = str.maketrans(
     }
 )
 
+# A currency sign followed by a number: every money mention, readable or not.
+CURRENCY_BEFORE_NUMBER = re.compile(r"[$€£](?=\s?\d)")
+
 
 def normalize_for_match(text: str) -> str:
     """Lowercase, plain quotes and dashes, single spaces: so only real differences remain."""
@@ -157,9 +160,18 @@ def fact_found(fact: Fact, cluster: StoryCluster) -> bool:
 def invented_text_amounts(item: ExtractedItem, cluster: StoryCluster) -> list[str]:
     """Money amounts written in the headline or summary that no source states."""
     source_amounts = money_amounts(cluster_text(cluster))
-    written = AMOUNT.finditer(f"{item.headline}\n\n{item.summary}")
+    text = f"{item.headline}\n\n{item.summary}"
+    written = list(AMOUNT.finditer(text))
     # DATA: "Acme raised $20M, now valued at $99M" -> ["$99M"] (as written, for the reason)
     invented = [match[0] for match in written if not money_amounts(match[0]) <= source_amounts]
+    # Fail closed: a currency sign AMOUNT could not read ("A$900M", "$300–400 million") is
+    # unverified, so it counts as invented. DATA: -> its word as written, e.g. "A$900M".
+    read = {match.start(1) for match in written}
+    invented += [
+        text[sign.start() :].split()[0]
+        for sign in CURRENCY_BEFORE_NUMBER.finditer(text)
+        if sign.start() not in read
+    ]
     return list(dict.fromkeys(invented))  # each once: headline and summary often repeat it
 
 

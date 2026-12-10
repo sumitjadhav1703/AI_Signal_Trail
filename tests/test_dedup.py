@@ -667,7 +667,9 @@ def test_chain_a_and_c_stay_apart_inside_a_realistic_run(
         ("A$25M", set()),
         ("C$25M", set()),
         ("HK$25M", set()),
-        ("US$25M", set()),
+        ("US$25M", {"$25000000"}),  # US$ is the US dollar
+        ("$30M–40M", set()),  # range with the unit on both ends
+        ("$5B-6B", set()),
         # A range is not one amount: "$30–40 billion" must not become "$30".
         ("$30–40 billion", set()),
         ("$30-40 million", set()),

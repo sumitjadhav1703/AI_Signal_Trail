@@ -62,8 +62,9 @@ FLAG_MARK = "⚠ needs review"
 EMPTY_SECTION = "_No items in this edition._"
 OFFLINE_BANNER = "> OFFLINE / FAKE LLM — replayed fixtures, not a live run."
 
-# A line starting like this is a heading, quote, list item or rule: "#", ">", "- ", "---".
-BLOCK_MARKER = re.compile(r"^([#>]|[-*+](\s|$)|-{3,})")
+# A line starting like this is a heading, quote, list item, rule, code fence or HTML block:
+# "#", ">", "- ", "---", "***", "```", "~~~", "<div>".
+BLOCK_MARKER = re.compile(r"^([#><`~]|[-*+](\s|$)|-{3,}|\*{3,})")
 # "1. " / "1) " starts a numbered list; a backslash before a digit is no escape, so the
 # backslash goes before the "." or ")".
 NUMBER_MARKER = re.compile(r"^(\d+)([.)](\s|$))")

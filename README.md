@@ -104,7 +104,7 @@ empty one. The CLI exits 1 in the same case.
 **Tests and checks** (offline, no keys: `conftest.py` blanks `MODEL_API_KEY` for every test):
 
 ```bash
-pytest -q                                            # 848 tests
+pytest -q                                            # 1003 tests
 ruff check . && ruff format --check . && mypy newsdigest evals
 python -m evals.run --offline --out /tmp/report.md   # evals (verifier not measured offline)
 # without --offline it calls the verifier live and, by default, overwrites evals/report.md
@@ -187,7 +187,7 @@ the pipeline is a straight line.
 |---|---|
 | source URLs | must be a subset of the cluster's real (normalized) URLs; invented ones are removed, none left → item dropped |
 | evidence quote | ≥ 20 chars and found verbatim in one source article (whitespace, case and quote marks normalized) |
-| facts | company, amount, round, stage, person, roles, investors, notable roles: each must appear as whole words in the sources; amounts are compared normalized, and **every** amount in the card, headline and summary must be stated in the source |
+| facts | company, amount, round, stage, person, roles, investors, notable roles: each must appear as whole words in the sources; amounts are compared normalized, and **every** amount in the card, headline and summary must be stated in the source. A money mention the checker cannot read (a range like "$30–40M", "A$900M") counts as unverified and flags the item |
 | required fields | per section (above) |
 | confidence | the model's self-rated confidence `< 0.5` |
 
@@ -272,7 +272,8 @@ estimated cost: $0.013277   runtime: 165.7 s
 
 The cost uses per-model prices in `config.py: PRICES_PER_MILLION`, with cached input tokens at the cached rate. The
 prices are **estimates** entered on 2026-12-09; check the provider's pricing page before relying on them. Tokens of
-answers that failed validation are not counted.
+answers that failed validation are not counted. `llm_calls` counts calls **attempted** (a call that failed before
+reaching the API still counts; the SDK's own HTTP retries count as one).
 
 ## Project layout
 
@@ -342,6 +343,9 @@ use inputs for training, which was acceptable for public news.
   `<...>`). A website frontend must escape them before rendering.
 - `editions.db` holds offline and live editions together (`mode` tells them apart). After changing the model or the
   prompt, delete `.cache/llm/` (and `editions.db` for a clean history).
+- Amount parsing knows `$ € £` (plus `US$`) with units k/m/mn/mm/b/bn/tn/million/billion/trillion. European comma
+  decimals ("€1,5 million") are read as €15 million, and other currencies (A$, C$, HK$) are not compared.
+- The dedup name boost also counts generic capitalized pairs ("Series A", "New York") as shared names.
 - An article with no date gets the fetch time, so it looks brand new and ranks high. It is marked
   `published_at_is_estimate` / "(date estimated)".
 - No scheduler: a run is started by the CLI or the API.
