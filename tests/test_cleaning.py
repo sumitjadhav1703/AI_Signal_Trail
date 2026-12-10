@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from newsdigest.cleaning import clean_article, clean_text
+from newsdigest.cleaning import clean_article, clean_text, is_web_url
 from newsdigest.connectors.rss import parse_feed
 from newsdigest.models import RawArticle, Source
 from newsdigest.urls import normalize_url
@@ -243,3 +243,8 @@ def test_future_date_is_clamped_to_fetch_time_and_flagged() -> None:
     assert article is not None
     assert article.published_at == FETCHED_AT
     assert article.published_at_is_fallback is True
+
+
+def test_malformed_link_is_not_a_web_url_and_does_not_raise() -> None:
+    # urlsplit raises ValueError("Invalid IPv6 URL") here; one bad feed link must not stop the run.
+    assert is_web_url("http://[broken/b") is False

@@ -51,7 +51,10 @@ def as_utc(published_at: datetime) -> datetime:
 
 def is_web_url(url: str) -> bool:
     """Only absolute http(s) links may become source links (no javascript:, mailto:, /path)."""
-    parts = urlsplit(url.strip())
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:  # e.g. "http://[broken": one bad feed link must not stop the run
+        return False
     return parts.scheme.lower() in ALLOWED_URL_SCHEMES and bool(parts.netloc)
 
 

@@ -413,7 +413,8 @@ def test_facts_found_in_huge_text() -> None:
 
 def test_invented_url_is_removed_and_real_one_kept() -> None:
     result = grounded(make_item(source_urls=[CB_URL, INVENTED_URL]))
-    assert result.source_urls == [CB_URL]
+    # Published links are every real outlet of the cluster, not only the ones the LLM copied.
+    assert result.source_urls == [CB_URL, EU_URL]
     assert result.checks.code.urls_removed == [INVENTED_URL]
 
 
@@ -428,7 +429,7 @@ def test_invented_url_is_removed_and_real_one_kept() -> None:
 )
 def test_url_variant_of_cluster_url_is_kept_normalized(llm_url: str) -> None:
     result = grounded(make_item(source_urls=[llm_url]))
-    assert result.source_urls == [CB_URL]
+    assert result.source_urls == [CB_URL, EU_URL]
     assert result.checks.code.urls_removed == []
 
 
@@ -751,3 +752,21 @@ def test_whole_word_facts_are_found(changes: dict) -> None:
 def test_apply_url_is_removed_outside_hiring(section: str, apply_url: str) -> None:
     item = make_item(section=section, **ALL_FACTS, apply_or_source_url=apply_url)
     assert grounded(item).apply_or_source_url is None
+
+
+def test_merged_story_publishes_a_link_for_every_outlet() -> None:
+    # The LLM copied only one URL; the card names two outlets, so it must link both.
+    result = grounded(make_item(source_urls=[CB_URL]))
+    assert result.source_urls == [CB_URL, EU_URL]
+
+
+def test_invented_stage_is_flagged() -> None:
+    result = grounded(make_hiring_item(stage="Series C"), HN_CLUSTER)
+    assert result.needs_review
+    assert "stage: Series C" in result.checks.code.facts_missing
+
+
+def test_stage_found_in_source_is_checked_and_passes() -> None:
+    result = grounded(make_hiring_item(), HN_CLUSTER)
+    assert "stage: seed-stage" in result.checks.code.facts_checked
+    assert not result.needs_review

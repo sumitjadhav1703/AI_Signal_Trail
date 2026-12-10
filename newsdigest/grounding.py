@@ -119,6 +119,7 @@ def facts_to_check(item: ExtractedItem) -> list[Fact]:
         "amount": item.amount,
         "previous_role": item.previous_role,
         "new_role": item.new_role,
+        "stage": item.stage,
     }
     # DATA: ExtractedItem -> [Fact(field="company", value="Acme"), Fact("investor", ...), ...]
     facts = [Fact(field=field, value=value) for field, value in named.items() if value is not None]
@@ -224,7 +225,9 @@ def ground_item(item: ExtractedItem, cluster: StoryCluster) -> ExtractedItem | N
     # DATA: ExtractedItem -> ExtractedItem copy (real URLs, needs_review, score, checks.code)
     return item.model_copy(
         update={
-            "source_urls": source_urls,
+            # Every real outlet of the story, so a merged card links all its sources; the LLM's
+            # own list only served to catch invented URLs above.
+            "source_urls": cluster.source_urls(),
             "apply_or_source_url": apply_url,
             "needs_review": needs_review,
             "grounding_score": check.grounding_score,
