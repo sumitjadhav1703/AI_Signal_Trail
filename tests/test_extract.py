@@ -7,6 +7,7 @@ import openai
 import pytest
 from openai.types.chat import ChatCompletion
 
+from newsdigest import llm_calls
 from newsdigest.extract import extract_all, extract_cluster
 from newsdigest.fake_llm import FakeLLM
 from newsdigest.models import ExtractedItem, ExtractResult, LLMExtraction, LLMUsage, RunStats
@@ -138,13 +139,14 @@ def test_api_error_on_retry_skips_cluster() -> None:
 
 def test_extract_all_skips_failing_cluster_and_counts_stats() -> None:
     acme, kyutai, lam = acme_cluster(), kyutai_cluster(), lambda_cluster()
+    # Keyed by primary URL, like the recorded offline answers (a needle must end its line).
     llm = FakeLLM(
         {
-            "Acme": VALID,
-            "Kyutai": answer_json(
+            acme.primary_article().normalized_url: VALID,
+            kyutai.primary_article().normalized_url: answer_json(
                 company="Kyutai", amount="€100 million", investors=["Zürich Partners"]
             ),
-            "Lambda": answer_json(source_urls=[]),  # invalid on both tries
+            lam.primary_article().normalized_url: answer_json(source_urls=[]),  # invalid twice
         },
         default=None,
     )
@@ -274,3 +276,31 @@ def test_refusal_error_skips_cluster_without_retry() -> None:
     llm = ScriptedLLM([ValueError("model returned no parsed answer (refusal: no)"), VALID])
     assert extract_cluster(acme_cluster(), llm, RunStats()) is None
     assert len(llm.calls) == 1
+
+
+# ---------- error_summary: one place for "never log the message, it can echo the key" ----------
+
+FAKE_KEY = "sk-test-xyz"
+
+
+class FakeAuthError(Exception):
+    """Shaped like an SDK error: a status code, and a message that echoes the API key."""
+
+    status_code = 401
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_parts"),
+    [
+        (FakeAuthError(f"Incorrect API key provided: {FAKE_KEY}"), ["FakeAuthError", "401"]),
+        (RuntimeError(f"failed with key {FAKE_KEY}"), ["RuntimeError"]),  # no status
+    ],
+)
+def test_error_summary_has_type_and_status_never_the_message(
+    error: Exception, expected_parts: list[str]
+) -> None:
+    summary = llm_calls.error_summary(error)
+    for part in expected_parts:
+        assert part in summary
+    assert FAKE_KEY not in summary
+    assert "Incorrect" not in summary and "failed with" not in summary

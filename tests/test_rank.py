@@ -98,7 +98,7 @@ def test_irrelevant_item_is_dropped() -> None:
     assert ids(rank(make_story("off", section="irrelevant"), make_story("ok"))) == ["ok"]
 
 
-@pytest.mark.parametrize(("hours_past_limit", "kept"), [(-1, True), (1, False)])
+@pytest.mark.parametrize(("hours_past_limit", "kept"), [(-1, True), (0, True), (1, False)])
 def test_items_older_than_max_age_are_dropped(hours_past_limit: float, kept: bool) -> None:
     hours_ago = config.MAX_AGE_DAYS * 24 + hours_past_limit
     assert len(rank(make_story("s", hours_ago=hours_ago))) == (1 if kept else 0)

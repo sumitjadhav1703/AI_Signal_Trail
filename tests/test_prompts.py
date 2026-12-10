@@ -1,8 +1,10 @@
 """Tests for newsdigest/prompts.py: static system prompt first, cluster data (user prompt) last."""
 
+import importlib
+
 import pytest
 
-from newsdigest import config
+from newsdigest import config, prompts
 from newsdigest.dedup import make_cluster
 from newsdigest.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_retry_prompt, build_user_prompt
 from tests.extract_helpers import KYUTAI_TEXT, acme_cluster, kyutai_cluster, make_article
@@ -74,7 +76,7 @@ def test_irrelevant_rule_names_non_story_kinds(kind: str) -> None:
 
 
 def test_spotlight_requires_two_or_more_sources_only() -> None:
-    assert "2 or more sources" in section_rule("spotlight")
+    assert f"{config.SPOTLIGHT_MIN_SOURCES} or more sources" in section_rule("spotlight")
     assert "long article" not in SYSTEM_PROMPT.lower()  # the old "or a long article" rule
 
 
@@ -178,3 +180,17 @@ def test_retry_prompt_contains_user_prompt_and_error() -> None:
     assert retry.startswith(user)
     assert error in retry
     assert "invalid" in retry.lower()
+
+
+def test_spotlight_source_count_in_prompt_comes_from_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # SYSTEM_PROMPT is built once at import, so reload prompts.py to see a changed config.
+    monkeypatch.setattr(config, "SPOTLIGHT_MIN_SOURCES", 3)
+    try:
+        reloaded = importlib.reload(prompts)
+        assert "3 or more sources" in reloaded.SYSTEM_PROMPT
+        assert "2 or more sources" not in reloaded.SYSTEM_PROMPT
+    finally:
+        monkeypatch.undo()
+        importlib.reload(prompts)  # back to the real prompt for every later test

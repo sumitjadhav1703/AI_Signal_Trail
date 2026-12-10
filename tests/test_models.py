@@ -327,3 +327,23 @@ def test_run_stats_dicts_not_shared() -> None:
     a.llm_usage["extract"] = LLMUsage(input_tokens=5)
     assert b.llm_calls == {}
     assert b.llm_usage == {}
+
+
+# ---------- audit: confidence edge cases, verify_attempted ----------
+
+
+@pytest.mark.parametrize("confidence", [float("nan"), float("inf"), float("-inf")])
+def test_confidence_nan_or_infinite_rejected(confidence: float) -> None:
+    # NaN fails every comparison: a "< MIN_CONFIDENCE" check alone would let it through.
+    with pytest.raises(ValidationError):
+        LLMExtraction.model_validate({**VALID_LLM_JSON, "confidence": confidence})
+
+
+def test_confidence_as_number_string_is_accepted() -> None:
+    # Pinned: pydantic lax mode turns "0.9" into 0.9 (the SDK parses JSON the same way).
+    item = LLMExtraction.model_validate_json(llm_json(confidence="0.9"))
+    assert item.confidence == 0.9
+
+
+def test_run_stats_verify_attempted_defaults_to_zero() -> None:
+    assert RunStats().verify_attempted == 0

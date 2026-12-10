@@ -4,19 +4,20 @@ import logging
 import sqlite3
 import subprocess
 import sys
+import threading
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from newsdigest import config, publish
+from newsdigest import api, config, publish
 from newsdigest.api import create_app
 from newsdigest.config import Settings
 from newsdigest.fake_llm import FakeLLM
-from newsdigest.models import Edition
+from newsdigest.models import Edition, StoredEdition
 from newsdigest.storage import save_edition
-from tests.phase3_helpers import empty_edition
+from tests.phase3_helpers import empty_edition, published_stored
 
 NO_EDITION = "No edition yet. POST /editions/generate first."
 NO_KEY = "MODEL_API_KEY is not set; use ?offline=true"
@@ -163,3 +164,112 @@ def test_importing_the_api_turns_on_info_logging() -> None:
     level, handlers = map(int, result.stdout.split())
     assert level <= logging.INFO
     assert handlers >= 1  # without a handler the run summary still goes nowhere
+
+
+# --- audit fixes: broken db file, concurrent runs, query parsing, errors mid-run ----------
+
+
+@pytest.mark.parametrize(
+    "bad_db",
+    [
+        b"this is not a SQLite database\n" * 100,
+        None,  # an editions table from an older version (no json / markdown columns)
+    ],
+)
+def test_unusable_db_file_gives_a_clear_500_on_generate_and_404_on_latest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_db: bytes | None
+) -> None:
+    db_path = tmp_path / "editions.db"
+    if bad_db is None:
+        with closing(sqlite3.connect(db_path)) as connection, connection:
+            connection.execute("CREATE TABLE editions (id INTEGER PRIMARY KEY, data TEXT)")
+    else:
+        db_path.write_bytes(bad_db)
+    before = db_path.read_bytes()
+    monkeypatch.setattr(api, "generate_edition", lambda offline, debug_dir: published_stored())
+    client = TestClient(create_app(db_path, tmp_path / "debug"))
+
+    generated = client.post("/editions/generate?offline=true")
+
+    assert generated.status_code == 500
+    assert "editions.db" in generated.json()["detail"]  # tells the user which file to delete
+    assert client.get("/editions/latest").status_code == 404
+    assert db_path.read_bytes() == before  # the broken file is left for the user to inspect
+
+
+def test_second_generate_while_one_runs_is_409(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started, release = threading.Event(), threading.Event()
+    calls: list[bool] = []
+
+    def slow_generate(offline: bool, debug_dir: Path) -> StoredEdition:
+        calls.append(offline)
+        started.set()
+        release.wait(timeout=5)  # a timeout, so a missing lock fails the test instead of hanging
+        return published_stored()
+
+    monkeypatch.setattr(api, "generate_edition", slow_generate)
+    app = create_app(tmp_path / "e.db", tmp_path / "debug")
+    first_status: list[int] = []
+    first = threading.Thread(
+        target=lambda: first_status.append(
+            TestClient(app).post("/editions/generate?offline=true").status_code
+        )
+    )
+    first.start()
+    assert started.wait(timeout=5)
+
+    second = TestClient(app).post("/editions/generate?offline=true")
+    release.set()
+    first.join(timeout=10)
+
+    assert second.status_code == 409
+    assert first_status == [200]
+    assert calls == [True]  # the second request never started a run
+    # The lock is released after the run: the next request runs normally.
+    assert TestClient(app).post("/editions/generate?offline=true").status_code == 200
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes"])
+def test_offline_query_accepts_common_true_spellings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    seen: list[bool] = []
+
+    def fake_generate(offline: bool, debug_dir: Path) -> StoredEdition:
+        seen.append(offline)
+        return published_stored()
+
+    monkeypatch.setattr(api, "generate_edition", fake_generate)
+    client = TestClient(create_app(tmp_path / "e.db", tmp_path / "debug"))
+
+    assert client.post(f"/editions/generate?offline={value}").status_code == 200
+    assert seen == [True]
+
+
+def test_empty_offline_query_is_a_client_error(client: TestClient) -> None:
+    assert client.post("/editions/generate?offline=").status_code == 422
+
+
+def test_pipeline_error_mid_run_is_500_saves_nothing_and_frees_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_run_pipeline = publish.run_pipeline
+    runs: list[int] = []
+
+    def fails_once(*args: object, **kwargs: object) -> object:
+        runs.append(1)
+        if len(runs) == 1:
+            raise RuntimeError("stage crashed")
+        return real_run_pipeline(*args, **kwargs)
+
+    monkeypatch.setattr(publish, "run_pipeline", fails_once)
+    db_path = tmp_path / "e.db"
+    client = TestClient(create_app(db_path, tmp_path / "debug"), raise_server_exceptions=False)
+
+    assert client.post("/editions/generate?offline=true").status_code == 500
+    assert client.get("/editions/latest").status_code == 404  # nothing was saved
+
+    assert client.post("/editions/generate?offline=true").status_code == 200
+    assert row_count(db_path) == 1

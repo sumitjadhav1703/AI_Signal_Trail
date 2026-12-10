@@ -317,3 +317,38 @@ def test_parse_feed_uses_updated_when_published_missing(feed: str) -> None:
     [item] = parse_feed(feed, CRUNCHBASE, max_items=20)
     assert item.published_at == datetime(2026, 12, 9, 12, 0, 53, tzinfo=UTC)
     assert item.published_at.utcoffset() is not None
+
+
+# ---------- audit fixes ----------
+
+
+def test_parse_feed_relative_link_is_made_absolute() -> None:
+    # A feed may write <link>/path</link>; cleaning would drop it as a non-web URL.
+    feed = rss_feed("<title>Acme raises</title><link>/2026/acme-raises</link>")
+    [item] = parse_feed(feed, CRUNCHBASE, max_items=20)
+    assert item.url == "https://news.crunchbase.com/2026/acme-raises"
+
+
+def test_parse_feed_absolute_link_is_unchanged() -> None:
+    feed = rss_feed("<title>Acme raises</title><link>https://other.com/acme</link>")
+    [item] = parse_feed(feed, CRUNCHBASE, max_items=20)
+    assert item.url == "https://other.com/acme"
+
+
+@pytest.mark.parametrize(
+    ("age_title", "expected"),
+    [
+        # Live HN writes "ISO-time unix-seconds": only the part before the space is the date.
+        ("2026-12-08T12:02:17 1765195337", datetime(2026, 12, 8, 12, 2, 17, tzinfo=UTC)),
+        # A real offset is converted to UTC, not overwritten (14:02 at +02:00 is 12:02 UTC).
+        ("2026-12-08T14:02:17+02:00", datetime(2026, 12, 8, 12, 2, 17, tzinfo=UTC)),
+        ("2026-12-08T12:02:17", datetime(2026, 12, 8, 12, 2, 17, tzinfo=UTC)),  # naive = UTC
+        ("not a date", None),
+        ("", None),
+    ],
+)
+def test_parse_hn_jobs_age_title_formats(age_title: str, expected: datetime | None) -> None:
+    age = f'<span class="age" title="{age_title}"></span>'
+    page = hn_page(hn_row('<a href="https://acme.com/jobs">Acme Is Hiring</a>', age_html=age))
+    [item] = parse_hn_jobs(page, HN_JOBS, max_items=20)
+    assert item.published_at == expected

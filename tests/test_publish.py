@@ -4,7 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from newsdigest import config
+from newsdigest import config, publish
+from newsdigest.config import Settings
+from newsdigest.connectors.base import fixture_get_text
+from newsdigest.fake_llm import FakeLLM, offline_llm
 from newsdigest.models import Edition, EditionItem, StoredEdition
 from newsdigest.publish import generate_edition, write_edition_files
 
@@ -65,3 +68,28 @@ def test_write_edition_files_writes_md_and_json(stored: StoredEdition, tmp_path:
     assert (out_dir / "edition.md").read_text(encoding="utf-8") == stored.markdown
     json_text = (out_dir / "edition.json").read_text(encoding="utf-8")
     assert Edition.model_validate_json(json_text) == stored.edition
+
+
+def test_live_branch_uses_the_web_getter_and_both_meta_models(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """generate_edition(offline=False) with MetaLLM and the HTTP getter swapped for fakes."""
+    built: list[str] = []
+
+    def fake_metallm(settings: Settings, model: str, cache_dir: Path) -> FakeLLM:
+        built.append(model)
+        if model == settings.llm_model:
+            return offline_llm()
+        return FakeLLM({}, None, model=model)  # verifier: every call fails, items keep Layer 1
+
+    monkeypatch.setattr(publish, "MetaLLM", fake_metallm)
+    monkeypatch.setattr(publish, "http_get_text", fixture_get_text)
+
+    stored = generate_edition(offline=False, debug_dir=tmp_path)
+
+    settings = Settings()
+    assert built == [settings.llm_model, settings.verifier_model]
+    assert stored.edition.mode == "live"
+    assert stored.edition.edition_id.endswith("-live")
+    assert "OFFLINE / FAKE LLM" not in stored.markdown
+    assert sum(stored.edition.run_stats.articles_fetched.values()) > 0  # the getter was used

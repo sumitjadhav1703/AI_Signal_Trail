@@ -74,3 +74,46 @@ def test_unreadable_latest_row_is_none_and_logged(
         assert latest_edition(db_path) is None
 
     assert any(record.levelno == logging.WARNING for record in caplog.records)
+
+
+def test_corrupt_newest_row_falls_back_to_an_older_good_edition(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    db_path = tmp_path / "e.db"
+    save_edition(db_path, empty_edition("20261209T090000Z-offline"), "good")
+    save_edition(db_path, empty_edition("20261210T090000Z-offline"), "bad")
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("UPDATE editions SET json = '{not json' WHERE markdown = 'bad'")
+
+    with caplog.at_level(logging.WARNING):
+        stored = latest_edition(db_path)
+
+    assert stored is not None
+    assert stored.markdown == "good"
+    assert stored.edition.edition_id == "20261209T090000Z-offline"
+    assert any(record.levelno == logging.WARNING for record in caplog.records)
+
+
+def write_old_schema_db(db_path: Path) -> None:
+    """An editions table from an older version: no json / markdown columns."""
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("CREATE TABLE editions (id INTEGER PRIMARY KEY, data TEXT)")
+        connection.execute("INSERT INTO editions (data) VALUES ('old')")
+
+
+def write_not_sqlite(db_path: Path) -> None:
+    db_path.write_bytes(b"this is not a SQLite database\n" * 100)
+
+
+@pytest.mark.parametrize("make_bad_db", [write_not_sqlite, write_old_schema_db])
+def test_unusable_db_file_reads_as_no_edition_and_is_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, make_bad_db
+) -> None:
+    db_path = tmp_path / "editions.db"
+    make_bad_db(db_path)
+
+    with caplog.at_level(logging.WARNING):
+        assert latest_edition(db_path) is None
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert any("editions.db" in message for message in warnings), warnings

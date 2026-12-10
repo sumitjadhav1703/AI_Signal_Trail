@@ -2,6 +2,7 @@
 
 import pytest
 
+from newsdigest import config
 from newsdigest.urls import normalize_url
 
 CASES = [
@@ -28,6 +29,15 @@ CASES = [
     ("https://a.com", "https://a.com"),
     ("https://a.com/café/zürich/", "https://a.com/café/zürich"),  # unicode path survives
     ("https://a.com/story?utm_source=x#top", "https://a.com/story"),  # several rules at once
+    # Audit fixes: the query is kept as written (no "=" added, no re-encoding), only sorted.
+    ("https://a.com/item?123", "https://a.com/item?123"),  # bare key: no "=" added
+    ("https://a.com/s?q=a%20b", "https://a.com/s?q=a%20b"),  # %20 not rewritten to +
+    ("https://a.com/s?q=a+b", "https://a.com/s?q=a+b"),
+    ("https://a.com/s?q=café", "https://a.com/s?q=café"),  # unicode not percent-encoded
+    ("https://a.com/s?b=2&utm_source=x&a=1", "https://a.com/s?a=1&b=2"),
+    # Tracking params are found in any case.
+    ("https://a.com/s?UTM_SOURCE=x&id=1", "https://a.com/s?id=1"),
+    ("https://a.com/s?FBCLID=abc&Ref=hn", "https://a.com/s"),
     (
         "https://news.crunchbase.com/venture/some-story",
         "https://news.crunchbase.com/venture/some-story",
@@ -48,3 +58,9 @@ def test_normalize_url_is_idempotent(url: str) -> None:
 
 def test_root_with_and_without_slash_match() -> None:
     assert normalize_url("https://a.com/") == normalize_url("https://a.com")
+
+
+def test_tracking_params_live_in_config_and_are_all_stripped() -> None:
+    assert {"fbclid", "gclid", "ref", "source"} <= config.TRACKING_PARAMS
+    for name in sorted(config.TRACKING_PARAMS):
+        assert normalize_url(f"https://a.com/s?{name}=x&id=1") == "https://a.com/s?id=1", name

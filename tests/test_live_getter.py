@@ -113,3 +113,42 @@ def test_robots_disallow_raises_and_page_not_fetched(
         http_get_text(PAGE_URL)
 
     assert fake.urls() == [ROBOTS_URL]
+
+
+# ---------- audit fixes: robots.txt edge cases ----------
+
+
+@pytest.mark.parametrize("status", [401, 500, 503])
+def test_robots_txt_auth_or_server_error_raises_and_page_not_fetched(
+    fake_http: Callable[[dict], FakeHttp], status: int
+) -> None:
+    # Unknown rules: fetching anyway could break them, so the source fails instead.
+    fake = fake_http(
+        {ROBOTS_URL: response(status, url=ROBOTS_URL), PAGE_URL: response(200, "<rss/>")}
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        http_get_text(PAGE_URL)
+
+    assert PAGE_URL not in fake.urls()
+
+
+def test_robots_txt_429_counts_as_no_rules(fake_http: Callable[[dict], FakeHttp]) -> None:
+    # Pinned: any 4xx except 401/403 means "no robots.txt", so the page is fetched.
+    fake = fake_http({ROBOTS_URL: response(429, url=ROBOTS_URL), PAGE_URL: response(200, "<rss/>")})
+
+    assert http_get_text(PAGE_URL) == "<rss/>"
+    assert fake.urls() == [ROBOTS_URL, PAGE_URL]
+
+
+def test_robots_txt_with_utf8_bom_is_still_obeyed(fake_http: Callable[[dict], FakeHttp]) -> None:
+    # A BOM before "User-agent" hid the first rule, so a disallowed page was fetched.
+    robots = "﻿User-agent: *\nDisallow: /feed/\n"
+    fake = fake_http(
+        {ROBOTS_URL: response(200, robots, url=ROBOTS_URL), PAGE_URL: response(200, "<rss/>")}
+    )
+
+    with pytest.raises(RobotsDisallowedError):
+        http_get_text(PAGE_URL)
+
+    assert fake.urls() == [ROBOTS_URL]

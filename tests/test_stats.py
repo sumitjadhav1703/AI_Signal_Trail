@@ -156,3 +156,12 @@ def test_priced_models_log_no_price_message(caplog: pytest.LogCaptureFixture) ->
     with caplog.at_level(logging.INFO):
         estimate_cost_usd(stats_with(EXTRACT_USAGE, VERIFY_USAGE))
     assert not any("No price" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.parametrize("input_tokens", [0, 10])
+def test_cost_is_never_negative_when_cached_exceeds_input(input_tokens: int) -> None:
+    # A provider that reports cached tokens apart from (not inside) input_tokens.
+    usage = LLMUsage(input_tokens=input_tokens, cached_input_tokens=MILLION)
+    cost = estimate_cost_usd(stats_with(usage))
+    assert cost >= 0
+    assert cost == pytest.approx(config.PRICES_PER_MILLION[EMBER]["cached_input"])

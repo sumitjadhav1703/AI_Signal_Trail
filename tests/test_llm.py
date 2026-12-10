@@ -5,6 +5,7 @@ object shaped like the OpenAI SDK client (client.chat.completions.parse(**kwargs
 """
 
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ from pydantic import BaseModel, ValidationError, create_model
 from newsdigest import config
 from newsdigest.config import Settings
 from newsdigest.extract import extract_cluster
-from newsdigest.fake_llm import FakeLLM
+from newsdigest.fake_llm import FakeLLM, offline_llm, offline_verifier_llm
 from newsdigest.llm import MetaLLM
 from newsdigest.models import LLMExtraction, LLMUsage, RunStats
 from tests.extract_helpers import acme_cluster, answer_json
@@ -104,7 +105,7 @@ def test_call_arguments(tmp_path: Path) -> None:
     assert len(completions.calls) == 1
     kwargs = completions.calls[0]
     assert kwargs["model"] == "muse-ember-1.1"
-    assert kwargs["temperature"] == 0
+    assert kwargs["temperature"] == config.LLM_TEMPERATURE == 0
     assert kwargs["reasoning_effort"] == "low"  # from settings, not hard-coded
     assert kwargs["max_completion_tokens"] == config.LLM_MAX_OUTPUT_TOKENS
     assert kwargs["response_format"] is LLMExtraction
@@ -113,6 +114,13 @@ def test_call_arguments(tmp_path: Path) -> None:
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": USER},
     ]
+
+
+def test_temperature_comes_from_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "LLM_TEMPERATURE", 0.25, raising=False)
+    llm, completions = make_llm(tmp_path)
+    llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert completions.calls[0]["temperature"] == 0.25
 
 
 def test_max_output_tokens_is_a_positive_config_constant() -> None:
@@ -276,6 +284,33 @@ def test_unreadable_cache_file_is_a_miss_and_is_rewritten(
     assert len(completions.calls) == 2
 
 
+def test_cache_file_holds_only_the_parsed_answer(tmp_path: Path) -> None:
+    # Usage was written but never read: a cache hit costs nothing (LLMUsage()).
+    llm, _ = make_llm(tmp_path)
+    llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    [cache_file] = list(tmp_path.iterdir())
+    assert list(json.loads(cache_file.read_text(encoding="utf-8"))) == ["parsed"]
+
+
+def test_cache_write_error_still_returns_the_paid_answer(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    cache_dir = tmp_path / "cache"
+    llm, completions = make_llm(cache_dir)
+    cache_dir.chmod(0o500)  # read-only: writing the cache file raises PermissionError (OSError)
+    try:
+        with caplog.at_level(logging.WARNING):
+            response = llm.extract_structured(SYSTEM, USER, LLMExtraction)  # must not raise
+    finally:
+        cache_dir.chmod(0o700)
+
+    assert len(completions.calls) == 1
+    assert response.from_cache is False
+    assert response.parsed.company == "Acme Robotics"
+    assert any(record.levelno == logging.WARNING for record in caplog.records)
+    assert list(cache_dir.iterdir()) == []  # no half-written temp file left behind
+
+
 def test_refusal_raises_and_is_not_cached(tmp_path: Path) -> None:
     llm, completions = make_llm(tmp_path)
     completions.refusal = "I can't help with that."
@@ -314,15 +349,15 @@ DEFAULT_ANSWER = answer_json(
 
 def test_fake_llm_first_matching_needle_wins_in_dict_order() -> None:
     fake = FakeLLM({"Robotics": KYUTAI_ANSWER, "Acme": ACME_ANSWER}, default=None)
-    response = fake.extract_structured(SYSTEM, "Acme Robotics raised $25M", LLMExtraction)
+    response = fake.extract_structured(SYSTEM, "Acme\nRobotics\nraised $25M", LLMExtraction)
     assert response.parsed.company == "Kyutai"  # "Robotics" is listed first
 
 
 @pytest.mark.parametrize(
     ("user", "company"),
     [
-        ("Acme Robotics raised $25M", "Acme Robotics"),
-        ("Kyutai lab in 東京 and Zürich", "Kyutai"),
+        ("STORY: Acme\nraised $25M", "Acme Robotics"),
+        ("Kyutai lab in Zürich\nOffice: 東京\n", "Kyutai"),
         ("Weather report: rain tomorrow", None),  # no needle -> default (irrelevant)
     ],
 )
@@ -371,3 +406,24 @@ def test_fake_llm_reports_fake_usage_and_model() -> None:
     assert response.usage.input_tokens > 0
     assert response.usage.output_tokens > 0
     assert FakeLLM({}, default=ACME_ANSWER, model="fake-verifier").model == "fake-verifier"
+
+
+# A needle must end its line: replay keys are URLs on their own line ("STORY: <url>\n").
+@pytest.mark.parametrize(
+    ("user", "company"),
+    [
+        ("STORY: https://news.ycombinator.com/item?id=42\nSOURCES: HN", "Acme Robotics"),
+        # Longer id with the same start: not the same story, so the default answers.
+        ("STORY: https://news.ycombinator.com/item?id=4212\nSOURCES: HN", None),
+    ],
+)
+def test_fake_llm_needle_is_not_a_prefix_match(user: str, company: str | None) -> None:
+    fake = FakeLLM({"https://news.ycombinator.com/item?id=42": ACME_ANSWER}, default=DEFAULT_ANSWER)
+    response = fake.extract_structured(SYSTEM, user, LLMExtraction)
+    assert response.parsed.company == company
+
+
+def test_offline_verifier_model_differs_from_offline_extractor() -> None:
+    # The verifier must be a different model, offline too (CLAUDE.md).
+    assert offline_verifier_llm().model == "fake-verifier"
+    assert offline_verifier_llm().model != offline_llm().model

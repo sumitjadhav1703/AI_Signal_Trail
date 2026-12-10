@@ -6,13 +6,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 from typer.testing import CliRunner
 
 from newsdigest import cli, config
 from newsdigest.cli import app
+from newsdigest.config import Settings
 from newsdigest.connectors.base import fixture_get_text
 from newsdigest.fake_llm import FakeLLM, offline_verifier_llm
-from newsdigest.models import Article, Edition, StoryCluster
+from newsdigest.llm import LLMResponse
+from newsdigest.models import Article, Edition, LLMUsage, RunStats, StoryCluster
 from newsdigest.pipeline import ingest, run_pipeline
 from newsdigest.storage import latest_edition
 
@@ -333,3 +336,124 @@ def test_cli_run_that_publishes_nothing_exits_1_and_writes_nothing(
     assert not (tmp_path / "out" / "edition.md").exists()
     assert not (tmp_path / "out" / "edition.json").exists()
     assert latest_edition(tmp_path / "e.db") is None
+
+
+# --- audit fixes: verifier outage warning ------------------------------------------------
+
+
+def test_cli_warns_when_every_verifier_answer_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each item is asked twice (one retry), so failures (items) != calls: still a full outage.
+    broken = FakeLLM({}, default="not json", model="fake-verifier")
+    monkeypatch.setattr(cli, "offline_verifier_llm", lambda: broken)
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert verifier_warning_lines(result.output), result.output
+
+
+class CacheHitThenDown:
+    """Verifier whose first answer comes from the cache; every later call fails (API down)."""
+
+    model = "cache-then-down"
+
+    def __init__(self) -> None:
+        self.answered = False
+
+    def extract_structured[T: BaseModel](
+        self, system: str, user: str, schema: type[T]
+    ) -> LLMResponse[T]:
+        if self.answered:
+            raise RuntimeError("API down")
+        self.answered = True
+        parsed = schema.model_validate_json('{"verdicts": []}')
+        return LLMResponse(parsed=parsed, usage=LLMUsage(), from_cache=True)
+
+
+def test_cli_does_not_warn_when_one_item_came_from_the_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One item was checked (from the cache), so this is not a full outage.
+    monkeypatch.setattr(cli, "offline_verifier_llm", CacheHitThenDown)
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
+
+    assert result.exit_code == 0, result.output
+    assert "verifier failures: 0" not in result.output.lower()
+    assert verifier_warning_lines(result.output) == []
+
+
+@pytest.mark.parametrize(
+    ("failures", "attempted", "calls", "warned"),
+    [
+        (3, 3, 6, True),  # every item failed, each retried once: full outage
+        (1, 2, 1, False),  # one item came from the cache: not an outage
+        (0, 0, 0, False),  # nothing to verify
+        (0, 2, 2, False),  # all fine
+    ],
+)
+def test_print_stats_outage_warning_compares_failures_with_items(
+    capsys: pytest.CaptureFixture[str], failures: int, attempted: int, calls: int, warned: bool
+) -> None:
+    stats = RunStats(
+        verify_failures=failures, verify_attempted=attempted, llm_calls={"verify": calls}
+    )
+    cli.print_stats(stats)
+    assert bool(verifier_warning_lines(capsys.readouterr().out)) is warned
+
+
+# --- audit fixes: debug dir, live early stop, sources emptied by cleaning --------------
+
+
+def test_cli_run_clears_stale_debug_json_from_an_earlier_run(tmp_path: Path) -> None:
+    stale = tmp_path / "05_ranked.json"
+    stale.write_text("[]", encoding="utf-8")
+    notes = tmp_path / "notes.txt"
+    notes.write_text("mine", encoding="utf-8")
+
+    result = CliRunner().invoke(
+        app, ["run", "--offline", "--until", "dedup", "--debug-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert not stale.exists()  # an old later-stage file would look like this run's output
+    assert notes.exists()  # only *.json stage files are cleared
+    assert (tmp_path / "02_clusters.json").exists()
+
+
+def test_cli_live_until_dedup_needs_no_api_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_llm(*args: object, **kwargs: object) -> None:
+        raise AssertionError("dedup needs no LLM: MetaLLM must not be built")
+
+    monkeypatch.setattr(cli, "http_get_text", fixture_get_text)  # "live" path, no network
+    monkeypatch.setattr(cli, "MetaLLM", no_llm)
+    # Never the real .env: the key is empty (conftest), which is the point of this test.
+    monkeypatch.setattr(cli, "Settings", lambda: Settings(_env_file=None), raising=False)
+
+    result = CliRunner().invoke(app, ["run", "--until", "dedup", "--debug-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "02_clusters.json").exists()
+
+
+def test_source_whose_items_are_all_dropped_by_cleaning() -> None:
+    emptied = config.SOURCES[0]
+    unusable = (
+        "<item><title>Bad link</title><link>javascript:alert(1)</link></item>"
+        "<item><title>Mail</title><link>mailto:news@example.com</link></item>"
+        "<item><link>https://example.com/no-title-no-text</link></item>"
+    )
+    feed = f'<rss version="2.0"><channel><title>T</title>{unusable}</channel></rss>'
+
+    def get_text(url: str) -> str:
+        return feed if url == emptied.url else fixture_get_text(url)
+
+    result = ingest(config.SOURCES, get_text, FETCHED_AT)  # must not raise
+
+    assert result.stats.articles_fetched[emptied.name] == 3  # counted as fetched (pinned)
+    assert emptied.name not in {article.source_name for article in result.articles}
+    others = [name for name in SOURCE_NAMES if name != emptied.name]
+    assert {article.source_name for article in result.articles} == set(others)
+    assert result.stats.articles_after_cleaning == len(result.articles)

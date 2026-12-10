@@ -11,6 +11,7 @@ from newsdigest.models import (
     LLMCheck,
     RankedItem,
     RunStats,
+    StoredEdition,
 )
 from tests.extract_helpers import VALID_ANSWER
 
@@ -80,3 +81,10 @@ def empty_edition(edition_id: str = "20261210T090000Z-offline") -> Edition:
         sections=EditionSections(fundraising=[], talent_moves=[], hiring=[], spotlight=[]),
         run_stats=RunStats(items_published=0),
     )
+
+
+def published_stored(edition_id: str = "20261210T090000Z-offline") -> StoredEdition:
+    """A StoredEdition the API will save: items_published > 0 (an empty run is a 502)."""
+    edition = empty_edition(edition_id)
+    edition.run_stats.items_published = 1
+    return StoredEdition(edition=edition, markdown="# Startup News Digest")

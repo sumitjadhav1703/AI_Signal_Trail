@@ -10,6 +10,7 @@ from newsdigest.connectors.base import fixture_get_text
 from newsdigest.dedup import (
     cluster_articles,
     merge_exact_urls,
+    money_amounts,
     pair_score,
     shared_entities,
     text_cosines,
@@ -284,7 +285,7 @@ def test_all_stories_together() -> None:
 
 
 @pytest.mark.parametrize(
-    ("hours_apart", "expected_clusters"), [(24, 1), (71, 1), (73, 2), (240, 2)]
+    ("hours_apart", "expected_clusters"), [(24, 1), (71, 1), (72, 1), (73, 2), (240, 2)]
 )
 def test_time_window(hours_apart: float, expected_clusters: int) -> None:
     # Identical stories: only the 72h window can keep them apart.
@@ -646,3 +647,46 @@ def test_chain_a_and_c_stay_apart_inside_a_realistic_run(
     """Regression: with one TF-IDF fit over a real run, A~C scored 0.702 and A, B, C merged."""
     result = cluster_articles(fixture_run_articles + [CHAIN_A, CHAIN_B, CHAIN_C])
     assert CHAIN_C.id not in cluster_members_of(result, CHAIN_A.id)
+
+
+# --- audit fixes: money amounts and exact-URL ties ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("$25M", {"$25000000"}),
+        ("($25M)", {"$25000000"}),  # a bracket before the symbol is fine
+        # Units that were missing: trillion / tn, mn, mm / MM.
+        ("$1.5 trillion", {"$1500000000000"}),
+        ("$1.5tn", {"$1500000000000"}),
+        ("$25mn", {"$25000000"}),
+        ("$25MM", {"$25000000"}),
+        ("$25mm", {"$25000000"}),
+        # Other dollars are not "$": a letter right before the symbol means another currency.
+        ("A$25M", set()),
+        ("C$25M", set()),
+        ("HK$25M", set()),
+        ("US$25M", set()),
+        # A range is not one amount: "$30–40 billion" must not become "$30".
+        ("$30–40 billion", set()),
+        ("$30-40 million", set()),
+        ("€3–5M", set()),
+    ],
+)
+def test_money_amounts(text: str, expected: set[str]) -> None:
+    assert money_amounts(text) == expected
+
+
+def same_url_copy(source_name: str, text: str) -> Article:
+    """One URL seen twice: same id (it comes from the normalized URL), equal text length."""
+    url = "https://news.example.com/same"
+    return make_article("same-id", "Same story", text, url=url, source_name=source_name)
+
+
+def test_merge_exact_urls_tie_does_not_depend_on_input_order() -> None:
+    a = same_url_copy("Crunchbase News", "Acme raised $25M today.")
+    b = same_url_copy("EU-Startups", "Acme raised $25M today!")
+    assert len(a.clean_text) == len(b.clean_text)
+
+    assert merge_exact_urls([a, b]) == merge_exact_urls([b, a])

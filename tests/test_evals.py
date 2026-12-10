@@ -15,7 +15,7 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
-from evals import dedup_eval, seeded_eval
+from evals import dedup_eval, run, seeded_eval
 from evals.dedup_eval import (
     EVAL_THRESHOLDS,
     eval_articles,
@@ -26,7 +26,7 @@ from evals.dedup_eval import (
     score_pairs,
     sweep,
 )
-from evals.models import Card, LabelledPair, ScoredPair, SeededReport
+from evals.models import Card, LabelledPair, ScoredPair, SeededCase, SeededReport
 from evals.seeded_eval import (
     CORRUPTIONS,
     correct_cards,
@@ -896,3 +896,78 @@ def test_seeking_always_rewrites_the_cards_own_sentence(real_cards: list[Card]) 
         result = seeking(card, real_cards)
         if result is not None:
             assert result.item.evidence_quote != card.item.evidence_quote, card.item.company
+
+
+# ---------- audit fixes (Batch B) ----------
+
+
+def unescaped_pipes(line: str) -> int:
+    """Pipes that split markdown table cells ("\\|" is a literal pipe inside a cell)."""
+    return len(re.findall(r"(?<!\\)\|", line))
+
+
+def test_case_table_keeps_newlines_and_pipes_inside_one_row() -> None:
+    case = SeededCase(
+        kind="correct",
+        cluster_id="c1",
+        headline="Acme\nraises | $5M",
+        code_flag=True,
+        llm_flag=False,
+        llm_failed=False,
+        reasons=["fact not found:\namount", "a | b"],
+    )
+    report = SeededReport(cases=[case], summaries=[])
+
+    header, _, row = run.case_table(report)
+
+    assert "\n" not in row
+    assert unescaped_pipes(row) == unescaped_pipes(header) == 7  # 6 cells
+
+
+def test_pair_table_title_with_newline_or_pipe_stays_in_its_cell() -> None:
+    article = make_article("x", "Acme\nraises | $5M", "text", "https://a.com/x")
+    cell = run.short(article)
+    assert "\n" not in cell
+    assert unescaped_pipes(cell) == 0
+
+
+def test_interpretation_does_not_claim_precision_1_at_every_threshold() -> None:
+    # At the highest thresholds nothing merges, so precision is n/a there, not 1.00.
+    text = " ".join(run.interpretation_section())
+    assert not re.search(r"precision is 1\.00 at every threshold(?! that merges anything)", text)
+
+
+@pytest.mark.parametrize(
+    ("label", "score", "same_source", "within", "expected"),
+    [
+        ("same", 0.99, False, True, "ok"),
+        ("different", 0.0, False, True, "ok"),
+        ("different", 0.99, False, True, "false merge: score above threshold"),
+        ("same", 0.99, True, True, "missed: same outlet is never merged"),
+        ("same", 0.99, False, False, "missed: outside the time window"),
+        ("same", 0.0, False, True, "missed: score below threshold"),
+    ],
+)
+def test_outcome_branches(
+    label: str, score: float, same_source: bool, within: bool, expected: str
+) -> None:
+    assert run.outcome(scored(label, score, same_source, within)) == expected
+
+
+@pytest.mark.parametrize(
+    ("number", "expected"),
+    [("25", "75"), ("3.5", "10.5"), ("1,200", "3,600"), ("1,200.5", "3,601.5")],
+)
+def test_times_factor_keeps_decimals_and_separators(number: str, expected: str) -> None:
+    match = seeded_eval.NUMBER.fullmatch(number)
+    assert match is not None
+    assert seeded_eval.times_factor(match) == expected
+
+
+def test_measure_case_reasons_come_from_the_shared_helper(monkeypatch) -> None:
+    # One "Layer 1 then Layer 2" rule (ItemChecks.all_reasons), shared with digest.py.
+    monkeypatch.setattr(ItemChecks, "all_reasons", lambda self: ["from the shared helper"])
+    card = acme_card()
+    case = measure_case("correct", card.item, card.cluster, FakeLLM({}, default=None))
+    assert case.reasons == ["from the shared helper"]
+    assert not hasattr(seeded_eval, "all_reasons")

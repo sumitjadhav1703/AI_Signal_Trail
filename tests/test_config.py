@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
+from newsdigest import config
 from newsdigest.config import PRICES_PER_MILLION, REPO_DIR, REQUIRED_FIELDS, SOURCES, Settings
 
 # LLM env vars are removed for every test by the autouse fixture in conftest.py.
@@ -75,3 +76,14 @@ def test_prices_per_million_exact() -> None:
 def test_env_file_is_found_from_any_working_directory() -> None:
     # A relative ".env" would be looked up in the cwd, so uvicorn started elsewhere misses it.
     assert Path(Settings.model_config["env_file"]) == REPO_DIR / ".env"
+
+
+def test_llm_temperature_is_zero() -> None:
+    # temperature 0 for both models (CLAUDE.md); a named constant, not a literal in llm.py.
+    assert config.LLM_TEMPERATURE == 0
+
+
+def test_tracking_params_are_lowercase_names() -> None:
+    # urls.py compares lowercased names, so every entry must be lowercase.
+    assert config.TRACKING_PARAMS
+    assert all(name == name.lower() for name in config.TRACKING_PARAMS)

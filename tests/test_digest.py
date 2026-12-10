@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
+from newsdigest import digest
 from newsdigest.digest import (
     SECTION_KEYS,
     build_edition,
@@ -417,3 +418,62 @@ def test_json_round_trips_with_stable_keys() -> None:
     assert set(data["sections"]) == {"fundraising", "talent_moves", "hiring", "spotlight"}
     assert data["sections"]["fundraising"][1]["status"] == "needs_review"
     assert data["run_stats"]["estimated_cost_usd"] == 0.5
+
+
+# --- audit fixes: markdown escaping and wording ----------------------------------------------
+
+# A line that markdown would read as a heading, list item, quote or horizontal rule.
+BLOCK_MARKER = re.compile(r"^(#{1,6}\s|[-*+]\s|>|\d+[.)]\s|-{3,}\s*$)")
+LLM_TEXT_STARTS = ["# Big news", "- Acme raises", "> Acme said", "1. Acme raises", "---"]
+
+
+@pytest.mark.parametrize("text", LLM_TEXT_STARTS)
+def test_summary_starting_with_a_markdown_marker_stays_plain_text(text: str) -> None:
+    markdown = render_markdown(edition_of([verified_ranked(headline="Acme", summary=text)]))
+    lines = markdown.splitlines()
+    summary_line = lines[lines.index("### Acme") + 2]  # heading, blank line, summary
+
+    assert not BLOCK_MARKER.match(summary_line), summary_line
+    assert summary_line.replace("\\", "") == text  # only escaped, nothing lost
+
+
+@pytest.mark.parametrize("text", LLM_TEXT_STARTS)
+def test_headline_starting_with_a_markdown_marker_stays_plain_text(text: str) -> None:
+    markdown = render_markdown(edition_of([verified_ranked(headline=text)]))
+    [heading] = headline_lines(markdown)
+    title = heading.removeprefix("### ")
+
+    assert not BLOCK_MARKER.match(title), heading
+    assert title.replace("\\", "") == text
+
+
+def test_url_with_angle_brackets_stays_one_valid_link() -> None:
+    url = "https://example.com/a<b>c"
+    markdown = render_markdown(edition_of([verified_ranked(source_urls=[url])]))
+    [sources] = [line for line in markdown.splitlines() if line.startswith("Sources:")]
+
+    # One <...> link whose target has no raw "<" or ">" left to end it early.
+    assert re.fullmatch(r"Sources: \[example\.com\]\(<[^<>]+>\)", sources), sources
+    assert "https://example.com/a%3Cb%3Ec" in sources
+
+
+@pytest.mark.parametrize(("count", "words"), [(0, "0 stories"), (1, "1 story"), (2, "2 stories")])
+def test_header_says_story_or_stories(count: int, words: str) -> None:
+    ranked = [verified_ranked(f"f{n}") for n in range(count)]
+    lines = render_markdown(edition_of(ranked)).splitlines()
+    assert any(line.startswith(f"{words}: ") for line in lines), lines
+
+
+def test_flagged_count_helper_is_inlined() -> None:
+    # It had one caller; review_count_text counts the flagged cards itself.
+    assert not hasattr(digest, "flagged_count")
+
+
+def test_digest_and_seeded_eval_share_one_reasons_helper(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Digest and seeded_eval list "Layer 1 then Layer 2" reasons via ItemChecks.all_reasons()."""
+    checks = make_checks([CODE_REASON], [LLM_REASON])
+    assert checks.all_reasons() == [CODE_REASON, LLM_REASON]
+    assert ItemChecks().all_reasons() == []
+
+    monkeypatch.setattr(ItemChecks, "all_reasons", lambda self: ["from the shared helper"])
+    assert to_edition_item(flagged_ranked()).review_reasons == ["from the shared helper"]

@@ -248,3 +248,31 @@ def test_future_date_is_clamped_to_fetch_time_and_flagged() -> None:
 def test_malformed_link_is_not_a_web_url_and_does_not_raise() -> None:
     # urlsplit raises ValueError("Invalid IPv6 URL") here; one bad feed link must not stop the run.
     assert is_web_url("http://[broken/b") is False
+
+
+# ---------- audit fixes: entities in plain text, tags in titles ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Smith &amp; Co is hiring", "Smith & Co is hiring"),  # tag-less: entities still decoded
+        ("Caf&eacute; Labs raises &euro;5M", "Café Labs raises €5M"),
+        ("Q&amp;A startup", "Q&A startup"),
+    ],
+)
+def test_clean_text_decodes_entities_in_plain_text(text: str, expected: str) -> None:
+    assert clean_text(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("<b>Acme</b> raises $12M", "Acme raises $12M"),
+        ("Acme raises <em>$12M</em> Series A", "Acme raises $12M Series A"),
+    ],
+)
+def test_html_tags_in_title_are_removed(title: str, expected: str) -> None:
+    article = clean_article(raw(title=title), FETCHED_AT)
+    assert article is not None
+    assert article.title == expected

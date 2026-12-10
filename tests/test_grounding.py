@@ -153,6 +153,14 @@ def grounded(item: ExtractedItem, cluster: StoryCluster = ACME_CLUSTER) -> Extra
         ("raised $20 million", "raised $20 million"),  # non-breaking space from HTML
         ("  padded text \n", "padded text"),
         ("ZÜRICH Robotik", "zürich robotik"),
+        # Audit fixes: Unicode forms and invisible characters from news HTML.
+        ("Zu\u0308rich", "Zürich"),  # decomposed ü (NFD) == composed ü (NFC)
+        ("Ro\u00adbotics", "Robotics"),  # soft hyphen dropped
+        ("Acme Ro\u200bbotics", "Acme Robotics"),  # zero-width space dropped
+        ("co\u2010founder", "co-founder"),  # Unicode hyphen
+        ("co\u2011founder", "co-founder"),  # non-breaking hyphen
+        ("„Wir bauen Roboter“", '"Wir bauen Roboter"'),  # German low quote
+        ("«Nous construisons»", '"Nous construisons"'),  # French guillemets
     ],
 )
 def test_normalize_for_match_makes_variants_equal(source: str, llm: str) -> None:
@@ -201,6 +209,9 @@ def test_cluster_text_contains_every_title_and_text() -> None:
         # Two amounts from the LLM: fine when the source states BOTH.
         ("€92 million ($100 million)", "Trame raised €92 million ($100 million) in total."),
         ("$25M ($25 million)", "Acme raised $25 million."),  # the same amount twice
+        ("$25M", "Acme raised $25MM."),  # finance shorthand
+        ("$25 million", "Acme raised $25mn."),
+        ("$1.5 trillion", "The market is worth $1.5tn."),
     ],
 )
 def test_amount_in_text_finds_same_amount_in_other_format(amount: str, text: str) -> None:
@@ -225,6 +236,12 @@ def test_amount_in_text_finds_same_amount_in_other_format(amount: str, text: str
         ("25 million", "Acme raised $25 million."),
         ("25M USD", "Acme raised €25M."),
         ("undisclosed", "Acme raised an undisclosed amount."),
+        # Audit fixes: ranges and other dollars are never read as "$<first number>".
+        ("$30–50 billion", "Acme is valued at $30–40 billion."),  # invented range
+        ("$30 billion", "Acme is valued at $30–40 billion."),
+        ("$25M", "Acme raised A$25 million."),  # Australian dollars, not US
+        ("$25M", "Acme raised US$25 million."),
+        ("$2 trillion", "Acme raised $2 today."),  # the unit is part of the amount
     ],
 )
 def test_amount_in_text_rejects_different_amount(amount: str, text: str) -> None:
@@ -560,6 +577,8 @@ def test_hiring_invented_apply_url_is_replaced_by_primary_url(bad_url: str) -> N
 def test_hiring_apply_url_none_is_replaced_by_primary_url() -> None:
     result = grounded(make_hiring_item(apply_or_source_url=None), HN_CLUSTER)
     assert result.apply_or_source_url == HN_URL
+    # Nothing was invented, so no "apply URL None is not a source URL" note.
+    assert not any("apply url" in reason.lower() for reason in result.checks.code.reasons)
 
 
 # --- ground_item: irrelevant -----------------------------------------------------------

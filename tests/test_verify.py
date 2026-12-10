@@ -817,3 +817,71 @@ def test_verify_all_records_verify_prompt_version(with_item: bool) -> None:
 def test_helpers_have_docstrings(function: Callable[..., object]) -> None:
     assert function.__doc__ is not None
     assert function.__doc__.strip()
+
+
+# ---------- audit fixes ----------
+
+
+def test_verify_attempted_counts_items_sent_to_the_verifier_not_calls() -> None:
+    items = [acme_item(), seeking_item(), layer1_flagged_item(), irrelevant_item()]
+    clusters = {c.cluster_id: c for c in [acme_cluster(), seeking_cluster()]}
+    # acme: invalid then valid (2 calls); seeking: one call. The other two are skipped.
+    llm = ScriptedLLM(["not json", all_supported(items[0]), answer()])
+    stats = RunStats()
+
+    verify_all(items, clusters, llm, stats)
+
+    assert stats.llm_calls["verify"] == 3
+    assert stats.verify_attempted == 2  # one per item, retries and skipped items not counted
+
+
+def test_verify_attempted_counts_cache_hits_and_failures() -> None:
+    first, second = acme_item(), seeking_item()
+    clusters = {c.cluster_id: c for c in [acme_cluster(), seeking_cluster()]}
+    # First item answered from the cache (no API call), second one fails (API down).
+    llm = ScriptedLLM([all_supported(first), connection_error()], from_cache=True)
+    stats = RunStats()
+
+    verify_all([first, second], clusters, llm, stats)
+
+    assert stats.llm_cache_hits == 1
+    assert stats.llm_calls.get("verify", 0) == 1  # only the failed call reached the API
+    assert stats.verify_failures == 1
+    assert stats.verify_attempted == 2  # so this is NOT a full outage
+
+
+def test_claims_differing_only_in_case_share_one_verdict() -> None:
+    # Two investors written in different case are one claim for the verifier: the answer
+    # for one must count for both, not leave the other "unclear".
+    item = with_claims(
+        acme_item(),
+        ["company: Acme Robotics", "investor: Foo Ventures", "investor: FOO VENTURES"],
+    )
+    llm = FakeLLM(
+        {}, default=answer(verdict("company: Acme Robotics"), verdict("investor: Foo Ventures"))
+    )
+
+    result = verify_item(item, acme_cluster(), llm, RunStats())
+
+    assert result.checks.llm is not None
+    assert result.checks.llm.flagged_claims == []
+    assert result.needs_review is False
+
+
+def test_snippet_cap_never_drops_a_claims_only_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
+    # More claims than the cap: every claim still gets its one deciding sentence;
+    # the cap only limits the extra (filler) sentences.
+    monkeypatch.setattr(config, "VERIFY_MAX_SNIPPETS", 2)
+    sentences = [
+        "Alpha Capital joined the round.",
+        "Beta Capital joined the round.",
+        "Gamma Capital joined the round.",
+        "Alpha Capital also led the last round.",  # filler: Alpha already has a sentence
+    ]
+    cluster = make_cluster(
+        [make_article("cap3", "Robot news", " ".join(sentences), "https://x.com/c3")]
+    )
+    claims = ["investor: Alpha Capital", "investor: Beta Capital", "investor: Gamma Capital"]
+    item = with_claims(grounded(cluster), claims)
+
+    assert source_snippets(item, cluster) == sentences[:3]

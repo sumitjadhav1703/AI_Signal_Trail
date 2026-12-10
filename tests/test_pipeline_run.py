@@ -325,5 +325,7 @@ def test_verifier_that_always_fails_keeps_layer1_status(tmp_path: Path) -> None:
 
     assert [i.needs_review for i in verified] == [i.needs_review for i in grounded]
     assert result.stats.verify_failures == len(broken.calls) > 0
+    # Every item sent to the verifier failed: the CLI's full-outage rule must see that.
+    assert result.stats.verify_attempted == result.stats.verify_failures
     assert result.stats.verify_flags_added == 0
     assert result.ranked  # the run still publishes
