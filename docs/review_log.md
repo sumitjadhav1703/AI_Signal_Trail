@@ -172,3 +172,26 @@ Round-1 FIXED rows confirmed (M2, m1, m3, m5, m6, m7, variety, labels storage). 
 | m-A | minor | threshold wording too soft: set has only easy score-decided negatives, best F1 is at 0.30-0.35; hard-coded "0.40-0.75" and "0.83" go stale | FIXED: report says the set does NOT justify the threshold, 0.75 kept from the Phase 1 near-miss table; hard-coded range/score removed |
 | m-B | minor | test LEAK regex near-copy of code LEAK, so leak asserts cannot fail; shared blind spot | REJECTED (partly): the TITLE_LEAK, n>=6 and code_flag asserts still bite, and the new "card's own sentence rewritten" test covers the blind spot that let helloBill through; a fully independent detector would need an LLM judge (out of scope) |
 | m-C | minor | evals/report.md untracked; correct_cards built twice | FIXED: committed from the live run. Double build REJECTED: deterministic, offline, < 1 s |
+
+## Phase 5 — final audit (brief + AGENT_PLAN §10)
+Brief + §10: all PASS except video (user) — 848 passed, ruff/mypy clean, offline CLI + API (TestClient) checked, history secret-free.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M1 | major | a malformed feed link (`http://[broken`) raised ValueError in cleaning and crashed the run | FIXED: is_web_url returns False on ValueError; test_malformed_link_is_not_a_web_url_and_does_not_raise |
+| M2 | major | merged card showed 2 outlet names but only the URL(s) the LLM copied | FIXED: publish every cluster URL; LLM list only detects invented URLs; test_merged_story_publishes_a_link_for_every_outlet |
+| M3a | major | `stage` rendered as a key fact but never checked | FIXED: stage in facts_to_check; test_invented_stage_is_flagged (no eval/example card has a stage, so report + examples stay valid) |
+| M3b/c | major | names only in headline/summary, and amounts without a currency symbol there, are unchecked | REJECTED as code change (needs NER, out of scope); stated in README Known limitations |
+| M4 | major | README claimed Markdown output escapes text | FIXED: README says headline/summary are not escaped; frontend must escape |
+| M5 | major | threshold defended with stale "near-misses <= 0.70" | FIXED: README + config comment mention pair 6 (0.83) stopped only by the time window |
+| M6 | major | demo §9 merged story / near-miss not visible offline | FIXED (docs): README points to the evals/report.md per-pair table; video uses it |
+| m1 | minor | README offline sample missing two lines | FIXED |
+| m2 | minor | README lacks the evals command | FIXED (+ warning that live overwrites the report) |
+| m3 | minor | stale docs (llm.py docstring, phase*_interfaces.md) | FIXED: docstring; "historical contract, code wins" header on each interface doc |
+| m4 | minor | dedup.similarity used only by tests | FIXED: moved into tests/test_dedup.py |
+| m5 | minor | 5 functions over ~30 lines | REJECTED: each is a flat linear sequence (pipeline stages, endpoint defs, CLI prints); splitting adds jumps without making a line easier to explain |
+| m6 | minor | live CLI without a key prints a traceback | REJECTED: the API returns a clean 503; the CLI is a developer tool and the error names the missing key; no key leaks (show_locals off) |
+| m7 | minor | "1 need review" | FIXED: review_count_text |
+| m8 | minor | undated article ranks first | FIXED in README limitations (already marked "(date estimated)") |
+| m9 | minor | feedparser DeprecationWarning from updated_parsed fallback | REJECTED for now: works in the pinned feedparser 6.0.14; noted as future work |
+| m10 | minor | brief PDF + AGENT_PLAN.md committed | OPEN: user decides before pushing anywhere public |

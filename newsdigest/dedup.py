@@ -117,11 +117,6 @@ def pair_score(a: Article, b: Article, text_cosine: float) -> float:
     return min(score, 1.0)
 
 
-def similarity(a: Article, b: Article) -> float:
-    """pair_score for two articles on their own (TF-IDF fitted on just these two)."""
-    return pair_score(a, b, text_cosines([a, b])[0][1])
-
-
 def within_time_window(a: Article, b: Article) -> bool:
     return abs(a.published_at - b.published_at) <= timedelta(hours=config.DEDUP_TIME_WINDOW_HOURS)
 

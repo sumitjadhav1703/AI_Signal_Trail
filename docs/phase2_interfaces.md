@@ -1,3 +1,5 @@
+> Historical contract written before the phase was coded. Where it differs from the code, the code (and README) wins.
+
 # Phase 2 interfaces (shared contract for testers and coders)
 
 Spec sources: CLAUDE.md, AGENT_PLAN.md 4.3-4.6, docs/decisions.md (smoke-test facts), docs/review_log.md (deferred items).

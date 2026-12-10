@@ -1,6 +1,6 @@
 """
 WHAT: The only module that talks to the LLM: one structured-output call plus a JSON-file cache.
-INPUT:  system prompt, user prompt and a Pydantic schema — from extract.py (later verify_llm.py)
+INPUT:  system prompt, user prompt and a Pydantic schema — from llm_calls.py (extract + verify)
 OUTPUT: LLMResponse (parsed model + token usage + cache flag) — back to the caller
 WHY:    one small boundary (StructuredLLM) lets tests swap in FakeLLM; the cache makes
         reruns on the same articles free and repeatable.

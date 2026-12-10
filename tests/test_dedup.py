@@ -10,14 +10,20 @@ from newsdigest.connectors.base import fixture_get_text
 from newsdigest.dedup import (
     cluster_articles,
     merge_exact_urls,
+    pair_score,
     shared_entities,
-    similarity,
+    text_cosines,
     title_subjects,
 )
 from newsdigest.models import Article, DedupResult
 from newsdigest.pipeline import ingest
 
 BASE_TIME = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+
+
+def similarity(a: Article, b: Article) -> float:
+    """pair_score for two articles on their own (TF-IDF fitted on just these two)."""
+    return pair_score(a, b, text_cosines([a, b])[0][1])
 
 
 def make_article(

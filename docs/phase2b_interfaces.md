@@ -1,3 +1,5 @@
+> Historical contract written before the phase was coded. Where it differs from the code, the code (and README) wins.
+
 # Phase 2b — Layer 2 LLM verifier: contract
 
 Spec: AGENT_PLAN 4.5b. Layer 1 (code) is literal; Layer 2 checks MEANING ("is seeking $20M" vs "raised $20M",

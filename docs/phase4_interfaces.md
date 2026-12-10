@@ -1,3 +1,5 @@
+> Historical contract written before the phase was coded. Where it differs from the code, the code (and README) wins.
+
 # Phase 4 — Small evals: contract
 
 Spec: AGENT_PLAN 6C step 2 (deterministic metrics only; DeepEval is OUT per CLAUDE.md) + 4.5b "measure it".

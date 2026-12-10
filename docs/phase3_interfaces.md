@@ -1,3 +1,5 @@
+> Historical contract written before the phase was coded. Where it differs from the code, the code (and README) wins.
+
 # Phase 3 — Digest, storage, API, stats: contract
 
 Spec: brief Day 3 + AGENT_PLAN 4.7-4.9, 7. Pipeline already returns `PipelineResult(stats, ranked)`; Phase 3 turns it

@@ -150,6 +150,11 @@ def all_cards(edition: Edition) -> list[EditionItem]:
     return sections.fundraising + sections.talent_moves + sections.hiring + sections.spotlight
 
 
+def review_count_text(edition: Edition) -> str:
+    count = flagged_count(edition)
+    return f"{count} needs review" if count == 1 else f"{count} need review"
+
+
 def flagged_count(edition: Edition) -> int:
     return sum(card.status == "needs_review" for card in all_cards(edition))
 
@@ -162,7 +167,7 @@ def render_header(edition: Edition) -> str:
     lines.append(
         f"{len(all_cards(edition))} stories: {len(sections.fundraising)} fundraising, "
         f"{len(sections.talent_moves)} talent moves, {len(sections.hiring)} hiring, "
-        f"{len(sections.spotlight)} spotlight. {flagged_count(edition)} need review."
+        f"{len(sections.spotlight)} spotlight. {review_count_text(edition)}."
     )
     return "\n\n".join(lines)
 
@@ -226,7 +231,7 @@ def render_footer(edition: Edition) -> str:
     lines = [
         f"Run stats: fetched {sum(stats.articles_fetched.values())}, "
         f"merged {stats.duplicates_merged}, published {stats.items_published} "
-        f"({flagged_count(edition)} need review), "
+        f"({review_count_text(edition)}), "
         f"LLM calls {sum(stats.llm_calls.values())}, "
         f"tokens in/out {usage.input_tokens} / {usage.output_tokens}, "
         f"est. cost USD {format_cost(stats.estimated_cost_usd)}, "

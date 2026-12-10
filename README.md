@@ -57,12 +57,15 @@ Duplicates merged: 0
 Clusters: 40
 Extracted: 40
 Irrelevant: 11
+Verify flags added: 0
+Verifier failures: 0
 Needs review (before rank): 3
 Published: 13
 ...
 ```
 
-`--until dedup|extract|ground|verify|rank` stops after a stage (handy for looking at `debug/02_clusters.json`).
+`--until dedup|extract|ground|verify|rank` stops after a stage. `debug/02_clusters.json` shows the clusters (today's
+feeds merge 0 stories); the pair scores, merges and near-misses are in the per-pair table of `evals/report.md`.
 
 **Live:** copy `.env.example` to `.env` and set `MODEL_API_KEY` (Meta Model API key). Never commit `.env`.
 
@@ -101,8 +104,10 @@ empty one. The CLI exits 1 in the same case.
 **Tests and checks** (offline, no keys: `conftest.py` blanks `MODEL_API_KEY` for every test):
 
 ```bash
-pytest -q                                            # 844 tests
+pytest -q                                            # 848 tests
 ruff check . && ruff format --check . && mypy newsdigest evals
+python -m evals.run --offline --out /tmp/report.md   # evals (verifier not measured offline)
+# without --offline it calls the verifier live and, by default, overwrites evals/report.md
 ```
 
 ## Sources
@@ -142,7 +147,9 @@ different), with true duplicates taken from other outlets:
 | 0.40–0.75 (production 0.75) | 1.00 | 0.80 | 0.89 |
 | 0.80 | 1.00 | 0.60 | 0.75 |
 
-That set has only easy negatives, so it cannot justify 0.75 by itself (see Limitations). The one miss at 0.75 is a
+That set cannot justify 0.75 by itself (see Limitations). Every negative the score decides is easy, and the one
+hard negative (pair 6: the same company's two different rounds) scores 0.83, above the threshold. Only the 72 h time
+window keeps it apart, so the time window is a real part of the rule, not a detail. The one miss at 0.75 is a
 Crunchbase headline that does not name the company ("Ex-Meta Engineers Raise $6.5M"). The eval also found a real bug:
 the words "Labs" and "Industries" made two different companies look like the same title subject. Both words are now
 stop words.
@@ -180,7 +187,7 @@ the pipeline is a straight line.
 |---|---|
 | source URLs | must be a subset of the cluster's real (normalized) URLs; invented ones are removed, none left → item dropped |
 | evidence quote | ≥ 20 chars and found verbatim in one source article (whitespace, case and quote marks normalized) |
-| facts | company, amount, person, roles, investors, notable roles: each must appear as whole words in the sources; amounts are compared normalized, and **every** amount in the card, headline and summary must be stated in the source |
+| facts | company, amount, round, stage, person, roles, investors, notable roles: each must appear as whole words in the sources; amounts are compared normalized, and **every** amount in the card, headline and summary must be stated in the source |
 | required fields | per section (above) |
 | confidence | the model's self-rated confidence `< 0.5` |
 
@@ -249,7 +256,8 @@ flagged item per section, 20 items in total. **Spotlight** is only for stories c
 }
 ```
 
-Section keys are always `fundraising`, `talent_moves`, `hiring`, `spotlight` (empty lists included), so a frontend can
+`source_urls` lists every real outlet of the story (all of the cluster's normalized URLs); the LLM's own URL list is
+only used to catch invented links. Section keys are always `fundraising`, `talent_moves`, `hiring`, `spotlight` (empty lists included), so a frontend can
 rely on them. `edition.md` is a readable newsletter: headline, summary, key facts and source links per item.
 
 **Run stats** (logged and saved in every edition; real run of `examples/`):
@@ -326,10 +334,16 @@ use inputs for training, which was acceptable for public news.
   The annotator prompt and input are in `evals/dedup/`.
 - **Layer 1 is literal:** it proves a value is *in* the source, not that it means what the card says. Layer 2 covers
   meaning, but only for the claims Layer 1 checked, and it is fail-open.
+- **Not checked:** names that appear only in the headline or summary (e.g. an invented board member), and amounts
+  written without a currency symbol there ("90 million euros", "EUR 90M"). The key-fact fields are checked; the free
+  text only for amounts with `$ € £`.
 - **Cost** is an estimate (prices above), and it excludes tokens of answers that failed validation.
-- `clean_text` from feed HTML is trusted as extracted (no further sanitizing). The Markdown output escapes it.
+- Headline and summary are not HTML/Markdown-escaped in `edition.md` / `edition.json` (link URLs are wrapped in
+  `<...>`). A website frontend must escape them before rendering.
 - `editions.db` holds offline and live editions together (`mode` tells them apart). After changing the model or the
   prompt, delete `.cache/llm/` (and `editions.db` for a clean history).
+- An article with no date gets the fetch time, so it looks brand new and ranks high. It is marked
+  `published_at_is_estimate` / "(date estimated)".
 - No scheduler: a run is started by the CLI or the API.
 
 ## Future improvements

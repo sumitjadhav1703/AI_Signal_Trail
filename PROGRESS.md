@@ -52,10 +52,12 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - [x] eval found + fixed a production dedup bug: "labs"/"industries" gave a false title-subject boost (test_company_suffixes_labs_and_industries_are_filler)
 
 ## Phase 5 — Polish (MUST)
-- [ ] README: evals section (numbers + limits from evals/report.md, model labels)
-- [ ] README: verifier is fail-open (a verifier failure keeps the Layer 1 status; counted + CLI WARNING when every call fails); cost excludes tokens of invalid answers
-- [ ] README: overview + data flow, setup, .env, --offline, dedup + trade-off, two-layer check + limits, schema, curl examples, stats example, limitations, future work, dependency reasons, why OpenAI SDK not LangChain
-- [ ] ruff + mypy clean, pytest green with no keys
-- [ ] secrets scan of git history
-- [ ] final reviewer audit against PDF brief + AGENT_PLAN §10
+- [x] README: evals section (numbers + limits from evals/report.md, model labels)
+- [x] README: verifier is fail-open (a verifier failure keeps the Layer 1 status; counted + CLI WARNING when every call fails); cost excludes tokens of invalid answers
+- [x] README: overview + data flow, setup, .env, --offline, dedup + trade-off, two-layer check + limits, schema, curl examples, stats example, limitations, future work, dependency reasons, why OpenAI SDK not LangChain
+- [x] ruff + mypy clean, pytest green with no keys (848 passed)
+- [x] secrets scan of git history (git log -p: only empty MODEL_API_KEY= and a fake test key; .env never committed)
+- [x] final reviewer audit against PDF brief + AGENT_PLAN §10 (docs/review_log.md: 3 code fixes, docs fixed)
 - [ ] demo video recorded (user)
+- Final real run 2026-12-10 (afternoon): EU-Startups answered 403 on robots.txt -> skipped by design; examples/ kept from the morning run with all 3 sources (README limitation).
+- [ ] user decides: keep the brief PDF + AGENT_PLAN.md in the repo before any public push
