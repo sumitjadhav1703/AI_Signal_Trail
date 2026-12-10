@@ -47,15 +47,6 @@ def eval_articles() -> list[Article]:
     return fixture + load_extra_articles()
 
 
-def predict_same(a: Article, b: Article, cosine: float, threshold: float) -> bool:
-    """The pipeline's merge rule (dedup.similar_pairs) at a given threshold."""
-    return (
-        a.source_name != b.source_name
-        and within_time_window(a, b)
-        and pair_score(a, b, cosine) >= threshold
-    )
-
-
 def score_pairs(pairs: list[LabelledPair], articles: list[Article]) -> list[ScoredPair]:
     cosines = text_cosines(articles)  # ONE fit over the whole set, like a production run
     index_by_url = {article.normalized_url: i for i, article in enumerate(articles)}
@@ -75,7 +66,7 @@ def score_pairs(pairs: list[LabelledPair], articles: list[Article]) -> list[Scor
 
 
 def predicted(row: ScoredPair, threshold: float) -> bool:
-    """predict_same on an already scored pair."""
+    """The pipeline's merge rule (dedup.similar_pairs) on a scored pair at a given threshold."""
     return not row.same_source and row.within_window and row.score >= threshold
 
 

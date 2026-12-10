@@ -7,9 +7,10 @@ WHY:    evals run by hand, not in the test suite: live mode calls the real verif
 """
 
 import logging
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, get_args
 
 import typer
 
@@ -21,13 +22,13 @@ from evals.dedup_eval import (
     score_pairs,
     sweep,
 )
-from evals.models import KindSummary, ScoredPair, SeededReport, SweepRow
-from evals.seeded_eval import run_seeded
+from evals.models import Card, KindSummary, ScoredPair, SeededReport, SweepRow
+from evals.seeded_eval import FAKE_INVESTORS, FAKE_ROLES, correct_cards, run_seeded
 from newsdigest import config
 from newsdigest.config import Settings
 from newsdigest.fake_llm import FakeLLM
 from newsdigest.llm import MetaLLM, StructuredLLM
-from newsdigest.models import Article
+from newsdigest.models import Article, Section
 from newsdigest.urls import normalize_url
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,15 @@ def outcome(row: ScoredPair) -> str:
     return "missed: score below threshold"
 
 
+def decided_by(row: ScoredPair) -> str:
+    """The first rule that settles the pair, in the pipeline's order: gates before the score."""
+    if row.same_source:
+        return "same source"
+    if not row.within_window:
+        return "time window"
+    return "score"
+
+
 def short(article: Article) -> str:
     title = article.title.replace("|", "/")  # a "|" would break the table
     return f"{article.source_name}: {title[:SHORT_TITLE_CHARS]}"
@@ -75,14 +85,15 @@ def short(article: Article) -> str:
 def pair_table(scored: list[ScoredPair], articles: list[Article]) -> list[str]:
     by_url = {article.normalized_url: article for article in articles}
     lines = [
-        f"| pair | label | score | same at {config.DEDUP_THRESHOLD:.2f} | result | a | b |",
-        "|" + "---|" * 7,
+        f"| pair | label | score | same at {config.DEDUP_THRESHOLD:.2f} | decided by | result "
+        "| a | b |",
+        "|" + "---|" * 8,
     ]
     for row in scored:
         a, b = by_url[normalize_url(row.pair.a)], by_url[normalize_url(row.pair.b)]
         lines.append(
             f"| {row.pair.pair} | {row.pair.label} | {row.score:.2f} "
-            f"| {predicted(row, config.DEDUP_THRESHOLD)} | {outcome(row)} "
+            f"| {predicted(row, config.DEDUP_THRESHOLD)} | {decided_by(row)} | {outcome(row)} "
             f"| {short(a)} | {short(b)} |"
         )
     return lines
@@ -140,12 +151,23 @@ def case_table(report: SeededReport) -> list[str]:
     return lines
 
 
-def seeded_section(report: SeededReport) -> list[str]:
+def card_mix_line(cards: list[Card]) -> str:
+    """How many correct cards per section, and how many come from one article only."""
+    counts = Counter(card.item.section for card in cards)
+    sections = [section for section in get_args(Section) if section != "irrelevant"]
+    per_section = ", ".join(f"{section} {counts[section]}" for section in sections)
+    single = sum(len(card.cluster.articles) == 1 for card in cards)
+    return f"Cards: {per_section}; single-article {single} of {len(cards)}."
+
+
+def seeded_section(report: SeededReport, cards: list[Card]) -> list[str]:
     return [
         "## Seeded errors: which layer catches them",
         "",
         "Rows other than `correct` should be caught; `correct` rows count false flags.",
         "Honest note: small n, one verifier model, one run.",
+        "",
+        card_mix_line(cards),
         "",
         *seeded_table(report),
         "",
@@ -154,6 +176,47 @@ def seeded_section(report: SeededReport) -> list[str]:
         "### Every case",
         "",
         *case_table(report),
+    ]
+
+
+def interpretation_section() -> list[str]:
+    return [
+        "## Interpretation",
+        "",
+        "- Layer 1 (code) catches the literal corruptions (wrong_amount, swapped_company, "
+        "invented_investor, wrong_round, invented_role) by construction: each puts a value in "
+        "the card that the sources never state, and Layer 1 looks for exactly that.",
+        "- In the pipeline Layer 2 skips items Layer 1 already flagged, so for the literal kinds "
+        '"either" equals "code". Layer 2\'s own value shows on `seeking` and '
+        "`misattributed_amount`: every word is in the text, only the meaning is wrong.",
+        f"- Dedup: {config.DEDUP_THRESHOLD:.2f} is the strict end of the F1 plateau "
+        "(0.40-0.75 after the labs/industries stop-word fix); kept for precision, per the "
+        "Phase 1 near-miss table (different-story pairs up to 0.70). 0.30-0.35 also catch "
+        "pair 4, but this set has few hard negatives to show what they cost.",
+        "- Pair 6 (Citizens of Soil, two different rounds) scores 0.83: the time-window gate, "
+        "not the score, keeps it from a false merge.",
+    ]
+
+
+def limits_section() -> list[str]:
+    return [
+        "## Limits",
+        "",
+        "- Dedup labels are model labels: Claude Opus at the user's request, not human labels. "
+        "The same model family chose the stories.",
+        "- Dedup positives pair a fixture article with an outlet the pipeline never fetches, "
+        "using its headline + first 15 words only.",
+        "- n is small: one pair is 20 points of recall.",
+        "- Correct cards come from the offline fixtures only (card mix line above): all "
+        "single-article, no talent_move or spotlight cards, so multi-source stories are untested.",
+        f'- Seeding uses fixed values: investor "{FAKE_INVESTORS[0]}", role "{FAKE_ROLES[0]}" '
+        "(spares only when a story names the first one).",
+        "- `seeking` side effects: lower-cased words in titles, other companies' facts in the "
+        "same text also changed, past rounds made planned; verb-less done-meaning "
+        '("oversubscribed") may survive.',
+        "- Verifier claims are Layer 1's facts_checked; there is no claim about the round's "
+        "status, so the verifier must notice `seeking` on its own.",
+        "- One run; verifier answers are cached.",
     ]
 
 
@@ -176,14 +239,26 @@ def main(
     """Run the dedup eval and the seeded-error eval; write the markdown report."""
     logging.basicConfig(level=logging.INFO)
     verifier = make_verifier(offline)
+    # The recorded answers were made with the default extractor, whatever .env says now.
+    extractor = Settings.model_fields["llm_model"].default
     header = [
         f"# Eval report ({'OFFLINE' if offline else 'LIVE'})",
         "",
-        f"Date: {datetime.now(UTC):%Y-%m-%d}. Extraction: recorded answers "
-        f"(tests/fixtures/llm_responses.json). Verifier: {verifier.model}.",
+        f"Date: {datetime.now(UTC):%Y-%m-%d}. Extractor: {extractor} (recorded answers in "
+        f"tests/fixtures/llm_responses.json). Verifier: {verifier.model}.",
         "",
     ]
-    lines = [*header, *dedup_section(), "", *seeded_section(run_seeded(verifier))]
+    seeded = seeded_section(run_seeded(verifier), correct_cards())
+    lines = [
+        *header,
+        *dedup_section(),
+        "",
+        *seeded,
+        "",
+        *interpretation_section(),
+        "",
+        *limits_section(),
+    ]
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     logger.info("Eval report written: %s", out)

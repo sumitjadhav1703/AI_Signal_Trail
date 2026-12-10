@@ -48,7 +48,7 @@ Production scores pairs with ONE TF-IDF fit per run, so labelled pairs are score
 
 Threshold 0.75 sits between 0.702 and 0.839. Trade-off: higher threshold = fewer wrong merges (two companies
 under one headline = wrong published fact) but more missed duplicates (same story listed twice = cosmetic).
-We prefer missed duplicates. Small hand-made set; Phase 4 sweeps the threshold on user-labelled pairs.
+We prefer missed duplicates. Small hand-made set; Phase 4 sweeps the threshold on model-labelled pairs (user decision).
 Today's real fixtures contain no true cross-outlet duplicate (0 merges).
 
 ## Phase 4: dedup labels by a model (user decision, 2026-12-10)

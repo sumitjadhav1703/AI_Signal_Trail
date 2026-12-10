@@ -13,8 +13,9 @@ from collections.abc import Callable
 from evals.models import Card, KindSummary, SeededCase, SeededReport
 from newsdigest import config
 from newsdigest.connectors.base import fixture_get_text
+from newsdigest.dedup import AMOUNT, money_amounts
 from newsdigest.extract import extract_all
-from newsdigest.fake_llm import offline_llm, offline_verifier_llm
+from newsdigest.fake_llm import offline_llm
 from newsdigest.grounding import (
     amount_in_text,
     cluster_text,
@@ -25,7 +26,7 @@ from newsdigest.grounding import (
 from newsdigest.llm import StructuredLLM
 from newsdigest.models import Article, ExtractedItem, ItemChecks, RunStats, StoryCluster
 from newsdigest.pipeline import dedup_articles, ingest
-from newsdigest.verify_llm import verify_all, verify_item
+from newsdigest.verify_llm import verify_item
 
 Corruption = Callable[[Card, list[Card]], Card | None]
 
@@ -37,28 +38,50 @@ FAKE_ROLES = ["Head of Quantum Security", "Staff Compiler Engineer", "Chief Robo
 AMOUNT_FACTOR = 3  # big enough that no rounding makes it look like the real amount
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 # "done" wording -> "planned" wording: the facts stay, only their meaning changes.
+# Applied in this order, longest phrase first, so "has raised" is not cut to "has seeks".
+# No output may match a later pattern: "to raise" is skipped by the bare "raise" rule.
 DONE_TO_PLANNED = [
-    ("has raised", "is seeking to raise"),
-    ("raises", "seeks"),
-    ("secures", "seeks"),
-    ("closed", "is raising"),
+    (r"(?:has|have)\s+(?:now\s+|just\s+)?(?:raised|secured)", "is seeking to raise"),
+    (r"(?:has|have)\s+(?:now\s+|just\s+)?(?:closed|completed)", "plans to complete"),
+    (r"(?:was|were)\s+led\s+by", "is expected to be led by"),
+    (r"announced\s+(a|the|its)", r"announced plans for \1"),
+    (r"led\s+the", "plans to lead the"),
+    (r"completed|completes", "plans to complete"),
+    (r"participated", "plan to join"),
+    (r"invested", "plans to invest"),
+    (r"raises|secures|lands|closes", "seeks"),
+    (r"(?<!to )raise", "seek"),  # titles say "Acme Raise $5M"; "plans to raise" is planned
+    (r"raised|secured|closed|landed", "is seeking"),
 ]
-VERIFIER_FAILED = "verifier failed"  # start of LLMCheck.skipped_reason set by verify_item
+# Checked AFTER the rewrite, written apart from the map: any done wording the map missed
+# would hand the verifier the answer, so such a case is skipped, not counted.
+LEAK = re.compile(
+    r"\b(?:"
+    r"(?:has|have)\s+(?:now\s+|just\s+)?(?:raised|secured|closed|completed)"
+    r"|raised|raises|secured|secures|(?<!to )raise"
+    r"|closed\s+(?:a|its|the)"
+    r"|completed|completes|lands|landed"
+    r"|announced\s+(?:a|the|its)"
+    r"|(?:was|were)\s+led\s+by|led\s+the"
+    r"|participated|invested"
+    r")\b",
+    re.IGNORECASE,
+)
 
 
 def correct_cards() -> list[Card]:
-    """Offline run up to verify; the relevant items nobody flagged are the correct cards."""
+    """Offline run up to Layer 1; the relevant items it did not flag are the correct cards."""
+    # No verifier here: a verifier false flag must show up as a false flag, not drop the card.
     stats = RunStats()
     ingested = ingest(config.SOURCES, fixture_get_text, config.OFFLINE_FETCHED_AT)
     clusters = dedup_articles(ingested.articles, stats)
     clusters_by_id = {cluster.cluster_id: cluster for cluster in clusters}
     extracted = extract_all(clusters, offline_llm(), stats).items
     grounded = ground_all(extracted, clusters_by_id)
-    verified = verify_all(grounded, clusters_by_id, offline_verifier_llm(), stats)
     # DATA: list[ExtractedItem] -> list[Card] (item + its cluster)
     return [
         Card(item=item, cluster=clusters_by_id[item.cluster_id])
-        for item in verified
+        for item in grounded
         if item.section != "irrelevant" and not item.needs_review
     ]
 
@@ -77,8 +100,9 @@ def first_unsourced(candidates: list[str], cluster: StoryCluster, taken: list[st
     return None
 
 
-def times_factor(number: str) -> str:
+def times_factor(match: re.Match[str]) -> str:
     """ "25" -> "75", "3.5" -> "10.5", "1,200" -> "3,600": same decimals and separators."""
+    number = match[0]
     value = float(number.replace(",", "")) * AMOUNT_FACTOR
     decimals = len(number.partition(".")[2])
     if "," in number:
@@ -87,23 +111,38 @@ def times_factor(number: str) -> str:
 
 
 def wrong_amount(card: Card, cards: list[Card]) -> Card | None:
-    """The amount with its first number multiplied: "$25 million" -> "$75 million"."""
+    """Every number in the amount multiplied: "€3.6M ($4M)" -> "€10.8M ($12M)"."""
     amount = card.item.amount
-    match = NUMBER.search(amount) if amount else None
-    if amount is None or match is None:
+    if amount is None or NUMBER.search(amount) is None:
         return None
-    new_amount = amount[: match.start()] + times_factor(match[0]) + amount[match.end() :]
+    # Every number: a true converted amount in brackets would leave half the amount right.
+    new_amount = NUMBER.sub(times_factor, amount)
     if amount_in_text(new_amount, cluster_text(card.cluster)):
         return None  # the story happens to state this amount: it would not be wrong
     return with_item(card, amount=new_amount)
 
 
+def misattributed_amount(card: Card, cards: list[Card]) -> Card | None:
+    """The amount replaced by ANOTHER amount the sources state (e.g. a rival's round)."""
+    amount = card.item.amount
+    if amount is None or not money_amounts(amount):
+        return None  # no parsable amount: "another" amount cannot be told apart
+    for match in AMOUNT.finditer(cluster_text(card.cluster)):
+        # DATA: "$40 million" -> {"$40000000"}, compared with the card's own amounts
+        if money_amounts(match[0]).isdisjoint(money_amounts(amount)):
+            return with_item(card, amount=match[0])
+    return None
+
+
 def swapped_company(card: Card, cards: list[Card]) -> Card | None:
-    """The company replaced by another card's company, also in the headline and summary."""
+    """The company replaced by the next card's company, also in the headline and summary."""
     old = card.item.company
     if old is None:
         return None
-    others = [other.item.company for other in cards if other.item.company is not None]
+    # Start after this card and wrap around, so each card gets a different stand-in.
+    start = cards.index(card) + 1 if card in cards else 0
+    rotated = cards[start:] + cards[:start]
+    others = [other.item.company for other in rotated if other.item.company is not None]
     new = first_unsourced(others, card.cluster, [old])
     if new is None:
         return None
@@ -140,7 +179,7 @@ def to_planned(text: str) -> tuple[str, int]:
     total = 0
     for done, planned in DONE_TO_PLANNED:
         # Whole words only, any case: "Raises" in a title, not "fundraises".
-        text, count = re.subn(rf"\b{done}\b", planned, text, flags=re.IGNORECASE)
+        text, count = re.subn(rf"\b(?:{done})\b", planned, text, flags=re.IGNORECASE)
         total += count
     return text, total
 
@@ -158,6 +197,8 @@ def seeking(card: Card, cards: list[Card]) -> Card | None:
     changed = [planned_article(article) for article in card.cluster.articles]
     if sum(count for _, count in changed) == 0:
         return None
+    if any(LEAK.search(f"{article.title}\n{article.clean_text}") for article, _ in changed):
+        return None  # done wording the map missed: the verifier would get the answer free
     cluster = card.cluster.model_copy(update={"articles": [article for article, _ in changed]})
     # The extractor would have quoted the changed text, so the quote follows it.
     quote, _ = to_planned(card.item.evidence_quote)
@@ -176,6 +217,7 @@ def invented_role(card: Card, cards: list[Card]) -> Card | None:
 
 CORRUPTIONS: dict[str, Corruption] = {
     "wrong_amount": wrong_amount,
+    "misattributed_amount": misattributed_amount,
     "swapped_company": swapped_company,
     "invented_investor": invented_investor,
     "wrong_round": wrong_round,
@@ -205,15 +247,15 @@ def measure_case(
         raise ValueError(f"{kind} case of {item.cluster_id} has no real source URL")
     # needs_review forced False: a Layer 1 flag would make the verifier skip the item.
     unflagged = layer1.model_copy(update={"needs_review": False})
-    layer2 = verify_item(unflagged, cluster, verifier, RunStats())  # fresh stats per case
-    skipped = layer2.checks.llm.skipped_reason if layer2.checks.llm else None
+    stats = RunStats()  # fresh per case: its failure counter is this case's alone
+    layer2 = verify_item(unflagged, cluster, verifier, stats)
     return SeededCase(
         kind=kind,
         cluster_id=item.cluster_id,
         headline=item.headline,
         code_flag=layer1.needs_review,
         llm_flag=layer2.needs_review,  # the input was False, so only the verifier set it
-        llm_failed=skipped is not None and skipped.startswith(VERIFIER_FAILED),
+        llm_failed=stats.verify_failures > 0,
         reasons=all_reasons(layer2),
     )
 

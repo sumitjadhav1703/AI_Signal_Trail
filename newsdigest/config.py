@@ -76,7 +76,7 @@ ARTICLE_ID_LENGTH = 12  # hex chars of sha1: short, and a clash among a few hund
 
 # Dedup (tuned on the hand-written stories in tests/test_dedup.py)
 DEDUP_TIME_WINDOW_HOURS = 72  # the same event is reported within a few days
-DEDUP_THRESHOLD = 0.75  # in-run scores: true dups >= 0.84, near-misses <= 0.70 (see review_log)
+DEDUP_THRESHOLD = 0.75  # weakest true dup caught in the Phase 4 eval: 0.776; near-misses <= 0.70
 # Complete-link + the same-source rule already allow at most one article per source,
 # so this cap is a safety net for when more sources are added.
 DEDUP_MAX_CLUSTER_SIZE = 5
@@ -99,6 +99,8 @@ DEDUP_TITLE_STOP_WORDS = frozenset(
         "funding",
         "hiring",
         "how",
+        "industries",
+        "labs",
         "lands",
         "led",
         "million",
