@@ -12,3 +12,7 @@ debug/
 .DS_Store
 .claude/settings.local.json
 output/
+
+# Brief + private plan: kept locally, not published
+AI Engineer Intern*.pdf
+AGENT_PLAN.md
