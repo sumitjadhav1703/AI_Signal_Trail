@@ -229,6 +229,14 @@ def test_extract_all_records_prompt_version(clusters: list) -> None:
     assert stats.prompt_version == PROMPT_VERSION
 
 
+@pytest.mark.parametrize("clusters", [[], [acme_cluster()]])
+def test_extract_all_records_extractor_model(clusters: list) -> None:
+    stats = RunStats()
+    llm = FakeLLM({}, default=VALID, model="extractor-x")
+    extract_all(clusters, llm, stats)
+    assert stats.extractor_model == "extractor-x" == llm.model
+
+
 def test_extract_cluster_requires_stats() -> None:
     with pytest.raises(TypeError):
         extract_cluster(acme_cluster(), ScriptedLLM([VALID]))  # type: ignore[call-arg]

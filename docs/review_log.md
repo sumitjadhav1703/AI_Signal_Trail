@@ -99,3 +99,22 @@ No blockers. 497 passed; offline run publishes 12 of 40 clusters. 3 needs_review
 | m14 | minor | "field: value" strings re-parsed | FIXED: small Fact model |
 
 Round 1 result: all FIXED rows implemented (571 passed). Fixtures re-recorded with prompt v2: irrelevant 5 -> 11 (all 11 checked by hand: roundups, analysis, opinion, sponsored event, HN non-job), spotlight 3 -> 0. Offline run: 3 needs_review = seeded Dotfile amount (correct) + Mbodi/Weave hiring where the model split "Research and Robotic Engineers" into role names not in the text verbatim (strict flag, safe direction; m5 class). One stale test (headline $20M vs source $5M) updated to match its source. No round 2 needed.
+
+## Phase 2b — reviewer round 1
+No blockers. One-way rule: no hole found (mutation-tested: 8 tests catch clearing a Layer 1 flag). 622 passed.
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M1 | major | "supported" passes with ANY real 20+ char sentence, even one unrelated to the claim | FIXED: a supported quote must also contain the claim value (amounts via amount_in_text, other facts whole-word) |
+| M2 | major | snippets: raw substring misses "$25M" vs "$25 million"; first-12 cap can drop the deciding sentence; "Seed" matches "seeded" | FIXED: first matching sentence per claim first (amounts via money_amounts, facts whole-word), then fill to the cap in source order |
+| M3 | major | NOX Metals false flag: verifier not told the snippet is from a job board | FIXED: SOURCES line in verify prompt + hiring rule "a post on a job board naming a role means the company is hiring"; verifier answers re-recorded live |
+| M4 | major | prompt calls a previous role "unsupported", contradicting the previous_role claim | FIXED: prompt explains previous_role (before the move) vs new_role (after) |
+| m1 | minor | claim echo matched exactly (case change -> unclear -> false flag) | FIXED: match on normalize_for_match |
+| m2 | minor | two skip branches unreachable from the pipeline | REJECTED: kept as defense for hand-built items; why-comment added |
+| m3 | minor | fail-open invisible per item; full outage publishes all as verified | FIXED: CLI warning when every verifier call failed; README note added to Phase 5 checklist |
+| m4 | minor | usage of invalid answers not counted | REJECTED: SDK raises before usage is exposed (same as Phase 2 m2); README cost caveat |
+| m5 | minor | run info lacks extractor model and verifier prompt version | FIXED: RunStats.extractor_model + verify_prompt_version |
+| m6 | minor | tests/fixtures/README.md stale | FIXED (main agent) |
+| m7 | minor | sentence splitter cuts after "Inc."/"U.S." | REJECTED: low impact (only a shorter snippet); shortcut comment added |
+| m8 | minor | verifier never sees summary; headline may anchor | REJECTED: headline needed so the claim has a meaning (who raised what); summary amounts are checked by Layer 1 |
+| m9 | minor | missing docstrings (ask_with_one_retry, empty_check, with_llm_check) | FIXED |

@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from newsdigest import config
+from newsdigest import cli, config
 from newsdigest.cli import app
 from newsdigest.connectors.base import fixture_get_text
-from newsdigest.fake_llm import FakeLLM
+from newsdigest.fake_llm import FakeLLM, offline_verifier_llm
 from newsdigest.models import Article, StoryCluster
 from newsdigest.pipeline import ingest, run_pipeline
 
@@ -189,6 +189,44 @@ def test_cli_offline_full_run_prints_verify_flags_added(tmp_path: Path) -> None:
     )
     assert flags_line is not None, result.output
     assert str(added) in flags_line
+
+
+def verifier_warning_lines(output: str) -> list[str]:
+    return [
+        line for line in output.splitlines() if "WARNING" in line and "verifier" in line.lower()
+    ]
+
+
+def test_cli_warns_when_every_verifier_call_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A full outage: every item is kept at its Layer 1 status, so the run must say so.
+    monkeypatch.setattr(cli, "offline_verifier_llm", lambda: FakeLLM({}, None))
+    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert "verifier failures: 0" not in result.output.lower()  # calls were made and failed
+    assert verifier_warning_lines(result.output), result.output
+
+
+def test_cli_does_not_warn_when_some_verifier_calls_worked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorded = offline_verifier_llm().responses
+    first_url = next(iter(recorded))
+    only_one = FakeLLM({first_url: recorded[first_url]}, None)  # the other items fail
+    monkeypatch.setattr(cli, "offline_verifier_llm", lambda: only_one)
+    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert verifier_warning_lines(result.output) == []
+
+
+def test_cli_normal_offline_run_has_no_verifier_warning(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert verifier_warning_lines(result.output) == []
 
 
 def test_cli_until_verify_stops_before_rank(tmp_path: Path) -> None:

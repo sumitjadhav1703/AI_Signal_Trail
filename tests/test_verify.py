@@ -6,6 +6,7 @@ Items are grounded with the real Layer 1 (ground_item) so the claims are realist
 """
 
 import json
+import re
 from collections.abc import Callable
 
 import httpx
@@ -14,10 +15,11 @@ import pytest
 from openai.types.chat import ChatCompletion
 from pydantic import ValidationError
 
-from newsdigest import config
+from newsdigest import config, prompts
 from newsdigest.dedup import make_cluster
 from newsdigest.fake_llm import FakeLLM
 from newsdigest.grounding import ground_item
+from newsdigest.llm_calls import ask_with_one_retry
 from newsdigest.models import (
     ClaimVerdict,
     ExtractedItem,
@@ -35,8 +37,10 @@ from newsdigest.prompts import (
     build_verify_prompt,
     source_snippets,
 )
-from newsdigest.verify_llm import verify_all, verify_item
+from newsdigest.verify_llm import empty_check, verify_all, verify_item, with_llm_check
 from tests.extract_helpers import (
+    ACME_CB_TEXT,
+    ACME_EU_TEXT,
     KYUTAI_TEXT,
     VALID_ANSWER,
     ScriptedLLM,
@@ -57,6 +61,14 @@ UNRELATED_SENTENCE = "The weather in Berlin was cold this week."
 # Real verbatim quotes from extract_helpers.ACME_CB_TEXT (each >= MIN_QUOTE_CHARS).
 ACME_QUOTE = "Acme Robotics has raised $25 million in a Series A round"
 ACME_INVESTOR_QUOTE = "led by Foo Ventures, with participation from Bar Capital"
+# A "supported" quote must also contain the claim's value, so each claim gets its own quote.
+ACME_QUOTES = {
+    "company: Acme Robotics": ACME_QUOTE,
+    "round: Series A": ACME_QUOTE,
+    "amount: $25 million": ACME_QUOTE,
+    "investor: Foo Ventures": ACME_INVESTOR_QUOTE,
+    "investor: Bar Capital": ACME_INVESTOR_QUOTE,
+}
 
 
 def seeking_cluster() -> StoryCluster:
@@ -117,7 +129,10 @@ def claims_of(item: ExtractedItem) -> list[str]:
     return item.checks.code.facts_checked
 
 
-def verdict(claim: str, result: str = "supported", quote: str = ACME_QUOTE) -> dict:
+def verdict(claim: str, result: str = "supported", quote: str | None = None) -> dict:
+    """One verdict; by default it quotes the acme sentence that holds the claim value."""
+    if quote is None:
+        quote = ACME_QUOTES.get(claim, ACME_QUOTE)
     return {"claim": claim, "verdict": result, "reason": "test", "evidence_quote": quote}
 
 
@@ -125,8 +140,16 @@ def answer(*verdicts: dict) -> str:
     return json.dumps({"verdicts": list(verdicts)})
 
 
-def all_supported(item: ExtractedItem, quote: str = ACME_QUOTE) -> str:
-    return answer(*(verdict(claim, quote=quote) for claim in claims_of(item)))
+def all_supported(item: ExtractedItem) -> str:
+    """Every claim supported, each with a real quote that contains the claim value."""
+    return answer(*(verdict(claim) for claim in claims_of(item)))
+
+
+def with_claims(item: ExtractedItem, claims: list[str]) -> ExtractedItem:
+    """The item with other Layer 1 claims (facts_checked), to test snippets directly."""
+    assert item.checks.code is not None
+    code = item.checks.code.model_copy(update={"facts_checked": claims, "facts_missing": []})
+    return item.model_copy(update={"checks": ItemChecks(code=code)})
 
 
 def connection_error() -> openai.APIConnectionError:
@@ -172,6 +195,8 @@ def test_run_stats_verifier_defaults() -> None:
     assert stats.verify_flags_added == 0
     assert stats.verify_failures == 0
     assert stats.verifier_model == ""
+    assert stats.extractor_model == ""
+    assert stats.verify_prompt_version == ""
 
 
 # ---------- 1. skips: no LLM call ----------
@@ -298,7 +323,9 @@ def test_supported_quote_is_matched_like_layer1() -> None:
     # Case and spacing differ from the source: still the same text.
     item, cluster = acme_item(), acme_cluster()
     loose_quote = "ACME   robotics has raised $25 MILLION in a series A round"
-    llm = FakeLLM({}, default=all_supported(item, quote=loose_quote))
+    verdicts = [verdict(claim) for claim in claims_of(item)]
+    verdicts[2] = verdict("amount: $25 million", quote=loose_quote)
+    llm = FakeLLM({}, default=answer(*verdicts))
 
     result = verify_item(item, cluster, llm, RunStats())
 
@@ -601,3 +628,192 @@ def test_verify_all_empty_input() -> None:
     assert verify_all([], {}, llm, stats) == []
     assert llm.calls == []
     assert stats.llm_calls == {}
+
+
+# ---------- review round 1: a supported quote must hold the claim value (M1) ----------
+
+SEED_QUOTE = "Acme Robotics raised a Seed round led by Foo Ventures"
+SEED_TOTAL = "The round totals $25 million."
+SEEDED_SENTENCE = "Early investors seeded the company back in 2020."
+SEED_TEXT = f"{SEED_QUOTE}. {SEED_TOTAL} {SEEDED_SENTENCE}"
+# The quote for each claim of seed_item(), each holding that claim's value.
+SEED_QUOTES = {
+    "company: Acme Robotics": SEED_QUOTE,
+    "round: Seed": SEED_QUOTE,
+    "amount: $25M": SEED_TOTAL,
+    "investor: Foo Ventures": SEED_QUOTE,
+}
+
+
+def seed_cluster() -> StoryCluster:
+    return make_cluster(
+        [make_article("acme_seed", "Acme closes Seed", SEED_TEXT, "https://x.com/acme-seed")]
+    )
+
+
+def seed_item() -> ExtractedItem:
+    """Layer 1 passes it; the amount is written "$25M" but the text says "$25 million"."""
+    item = grounded(
+        seed_cluster(),
+        headline="Acme Robotics raises $25M Seed",
+        summary="Acme Robotics raised a $25M Seed round led by Foo Ventures.",
+        round="Seed",
+        amount="$25M",
+        investors=["Foo Ventures"],
+        evidence_quote=SEED_QUOTE,
+    )
+    assert item.needs_review is False, item.checks.code
+    return item
+
+
+def test_supported_with_an_unrelated_real_sentence_is_flagged() -> None:
+    # The sentence is real and long enough, but proves nothing about any claim.
+    item, cluster = seeking_item(), seeking_cluster()
+    verdicts = [verdict(claim, quote=UNRELATED_SENTENCE) for claim in claims_of(item)]
+
+    result = verify_item(item, cluster, FakeLLM({}, default=answer(*verdicts)), RunStats())
+
+    assert result.needs_review is True
+    assert result.checks.llm is not None
+    assert result.checks.llm.flagged_claims == claims_of(item)
+
+
+@pytest.mark.parametrize(
+    ("claim", "quote", "flagged"),
+    [
+        ("amount: $25M", SEED_TOTAL, False),  # "$25M" == "$25 million"
+        ("round: Seed", SEEDED_SENTENCE, True),  # "seeded" is not the word "Seed"
+        ("investor: Foo Ventures", SEED_TOTAL, True),  # real sentence, value not in it
+        ("company: Acme Robotics", SEED_TOTAL, True),
+    ],
+)
+def test_supported_quote_must_contain_the_claim_value(
+    claim: str, quote: str, flagged: bool
+) -> None:
+    item, cluster = seed_item(), seed_cluster()
+    assert claims_of(item) == list(SEED_QUOTES)
+    verdicts = [verdict(c, quote=quote if c == claim else SEED_QUOTES[c]) for c in SEED_QUOTES]
+
+    result = verify_item(item, cluster, FakeLLM({}, default=answer(*verdicts)), RunStats())
+
+    assert result.checks.llm is not None
+    assert result.checks.llm.flagged_claims == ([claim] if flagged else [])
+    assert result.needs_review is flagged
+
+
+# ---------- review round 1: claim echo matched loosely (m1) ----------
+
+
+@pytest.mark.parametrize(
+    "echo", ["AMOUNT: $25 MILLION", "  amount:   $25   million ", "Amount: $25 Million"]
+)
+def test_claim_echoed_in_other_case_or_spacing_still_matches(echo: str) -> None:
+    item, cluster = acme_item(), acme_cluster()
+    verdicts = [verdict(claim) for claim in claims_of(item)]
+    verdicts[2] = verdict("amount: $25 million")
+    verdicts[2]["claim"] = echo
+
+    result = verify_item(item, cluster, FakeLLM({}, default=answer(*verdicts)), RunStats())
+
+    assert result.checks.llm is not None
+    assert result.checks.llm.flagged_claims == []
+    assert result.needs_review is False
+
+
+# ---------- review round 1: snippets find the deciding sentence (M2) ----------
+
+
+def test_snippets_match_amounts_written_differently() -> None:
+    text = "Acme Robotics builds robots. The round totals $25 million. The weather was cold."
+    cluster = make_cluster([make_article("a25", "Robot news", text, "https://x.com/a25")])
+    item = with_claims(grounded(cluster), ["company: Acme Robotics", "amount: $25M"])
+
+    snippets = source_snippets(item, cluster)
+
+    assert "The round totals $25 million." in snippets
+    assert not any("weather" in snippet for snippet in snippets)
+
+
+def test_snippets_keep_each_claims_first_sentence_despite_the_cap() -> None:
+    cap = config.VERIFY_MAX_SNIPPETS
+    fillers = [f"Acme Robotics fact number {n} is true." for n in range(cap)]
+    seeking = "Acme Robotics is seeking $25 million from Foo Ventures."
+    text = " ".join([*fillers, seeking])
+    cluster = make_cluster([make_article("cap", "Big week for robots", text, "https://x.com/c")])
+    item = with_claims(grounded(cluster), ["company: Acme Robotics", "amount: $25M"])
+
+    snippets = source_snippets(item, cluster)
+
+    # Each claim's first sentence is kept, then the cap is filled; output in source order.
+    assert snippets == [*fillers[: cap - 1], seeking]
+
+
+def test_snippets_match_fact_values_as_whole_words() -> None:
+    text = "Early investors seeded the company in 2020. Acme closed its Seed round this week."
+    cluster = make_cluster([make_article("seed", "Acme news", text, "https://x.com/seed")])
+    item = with_claims(grounded(cluster), ["round: Seed"])
+
+    assert source_snippets(item, cluster) == ["Acme closed its Seed round this week."]
+
+
+# ---------- review round 1: prompt tells sources and roles (M3, M4) ----------
+
+
+def test_verify_prompt_names_the_sources_right_after_the_story_line() -> None:
+    cluster = acme_cluster()
+    lines = build_verify_prompt(acme_item(), cluster).splitlines()
+
+    assert lines[0] == f"STORY: {cluster.primary_article().normalized_url}"
+    assert lines[1].startswith("SOURCES: ")
+    names = lines[1].removeprefix("SOURCES: ").split(", ")
+    assert sorted(names) == ["Crunchbase News", "EU-Startups"]
+
+
+def test_verify_prompt_lists_each_source_once() -> None:
+    cluster = make_cluster(
+        [
+            make_article("one", "Acme raises", ACME_CB_TEXT, "https://news.crunchbase.com/a"),
+            make_article("two", "Acme lands", ACME_EU_TEXT, "https://news.crunchbase.com/b"),
+        ]
+    )
+    lines = build_verify_prompt(grounded(cluster), cluster).splitlines()
+
+    assert lines[1] == "SOURCES: Crunchbase News"
+
+
+def test_verify_system_prompt_knows_about_job_boards() -> None:
+    # Without it the verifier flagged a job post as "not proof the company is hiring".
+    assert "job board" in VERIFY_SYSTEM_PROMPT.lower()
+
+
+def test_verify_system_prompt_explains_previous_and_new_role() -> None:
+    prompt = VERIFY_SYSTEM_PROMPT.lower()
+    assert "previous_role" in prompt
+    assert "new_role" in prompt
+    assert "before" in prompt
+    assert "after" in prompt
+    # A previous_role claim is checked as the role before the move, not called unsupported.
+    for sentence in re.split(r"(?<=[.!?])\s+", prompt):
+        if "unsupported" in sentence:
+            assert "previous role" not in sentence, sentence
+
+
+# ---------- review round 1: run info and docstrings (m5, m9) ----------
+
+
+def test_verify_prompt_version_is_v2() -> None:
+    assert prompts.VERIFY_PROMPT_VERSION == "v2"
+
+
+@pytest.mark.parametrize("with_item", [False, True])
+def test_verify_all_records_verify_prompt_version(with_item: bool) -> None:
+    items = [acme_item()] if with_item else []
+    stats = RunStats()
+    verify_all(items, {acme_cluster().cluster_id: acme_cluster()}, FakeLLM({}, answer()), stats)
+    assert stats.verify_prompt_version == prompts.VERIFY_PROMPT_VERSION
+
+
+@pytest.mark.parametrize("function", [ask_with_one_retry, empty_check, with_llm_check])
+def test_helpers_have_docstrings(function: Callable[..., object]) -> None:
+    assert function.__doc__ is not None
+    assert function.__doc__.strip()
