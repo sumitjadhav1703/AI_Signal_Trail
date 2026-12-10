@@ -89,7 +89,8 @@ def read_json_list(path: Path) -> list[dict]:
 
 def test_run_pipeline_until_dedup_writes_debug_files_and_stats(tmp_path: Path) -> None:
     llm = no_answer_llm()
-    result = run_pipeline(fixture_get_text, llm, tmp_path, FETCHED_AT, until="dedup")
+    verifier = no_answer_llm()
+    result = run_pipeline(fixture_get_text, llm, verifier, tmp_path, FETCHED_AT, until="dedup")
     stats = result.stats
 
     articles = [
@@ -107,6 +108,7 @@ def test_run_pipeline_until_dedup_writes_debug_files_and_stats(tmp_path: Path) -
     assert stats.articles_after_cleaning - stats.duplicates_merged == stats.clusters
     # Stopped after dedup: no LLM call, no later stage output.
     assert llm.calls == []
+    assert verifier.calls == []
     assert result.ranked == []
     assert stats.llm_calls == {}
     assert not (tmp_path / "03_extracted.json").exists()
@@ -114,13 +116,22 @@ def test_run_pipeline_until_dedup_writes_debug_files_and_stats(tmp_path: Path) -
 
 def test_run_pipeline_until_dedup_creates_missing_debug_dir(tmp_path: Path) -> None:
     debug_dir = tmp_path / "debug" / "run1"
-    run_pipeline(fixture_get_text, no_answer_llm(), debug_dir, FETCHED_AT, until="dedup")
+    run_pipeline(
+        fixture_get_text, no_answer_llm(), no_answer_llm(), debug_dir, FETCHED_AT, until="dedup"
+    )
     assert (debug_dir / "02_clusters.json").exists()
 
 
 def test_run_pipeline_until_dedup_is_repeatable(tmp_path: Path) -> None:
     for name in ["a", "b"]:
-        run_pipeline(fixture_get_text, no_answer_llm(), tmp_path / name, FETCHED_AT, until="dedup")
+        run_pipeline(
+            fixture_get_text,
+            no_answer_llm(),
+            no_answer_llm(),
+            tmp_path / name,
+            FETCHED_AT,
+            until="dedup",
+        )
 
     first = (tmp_path / "a" / "02_clusters.json").read_text(encoding="utf-8")
     second = (tmp_path / "b" / "02_clusters.json").read_text(encoding="utf-8")
@@ -159,6 +170,36 @@ def test_cli_offline_full_run_prints_counts_and_publishes(tmp_path: Path) -> Non
     assert ranked, "offline demo published nothing"
     published_line = next(line for line in output.splitlines() if "published" in line)
     assert str(len(ranked)) in published_line
+
+
+def test_cli_offline_full_run_prints_verify_flags_added(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["run", "--offline", "--debug-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    grounded = read_json_list(tmp_path / "04_grounded.json")
+    verified = read_json_list(tmp_path / "04b_verified.json")
+    # Items Layer 1 passed and Layer 2 flagged (the verifier can only add flags).
+    added = sum(
+        not before["needs_review"] and after["needs_review"]
+        for before, after in zip(grounded, verified, strict=True)
+    )
+    flags_line = next(
+        (line for line in result.output.lower().splitlines() if "verify flags added" in line),
+        None,
+    )
+    assert flags_line is not None, result.output
+    assert str(added) in flags_line
+
+
+def test_cli_until_verify_stops_before_rank(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app, ["run", "--offline", "--until", "verify", "--debug-dir", str(tmp_path)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "verify" in result.output.lower()
+    assert (tmp_path / "04b_verified.json").exists()
+    assert not (tmp_path / "05_ranked.json").exists()
 
 
 def test_cli_until_ground_stops_before_rank(tmp_path: Path) -> None:
