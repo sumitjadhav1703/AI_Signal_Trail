@@ -6,13 +6,16 @@ WHY:    feeds add tracking params, ports and slashes that differ per link; strip
         lets exact-URL duplicates merge before any fuzzy matching.
 """
 
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
-TRACKING_PARAMS = frozenset({"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "ref_src", "source"})
+from newsdigest.config import TRACKING_PARAMS
+
 DEFAULT_PORTS = {"http": "80", "https": "443"}
 
 
-def is_tracking_param(name: str) -> bool:
+def is_tracking_param(pair: str) -> bool:
+    # Lowercased so "UTM_SOURCE=x" and "FBCLID=abc" are stripped too.
+    name = pair.split("=", 1)[0].lower()
     return name.startswith("utm_") or name in TRACKING_PARAMS
 
 
@@ -23,9 +26,10 @@ def normalize_url(url: str) -> str:
     default_port = DEFAULT_PORTS.get(scheme)
     if default_port:
         host = host.removesuffix(f":{default_port}")
-    # DATA: "b=2&utm_source=x&a=1" -> [("a", "1"), ("b", "2")] -> "a=1&b=2"
-    params = parse_qsl(parts.query, keep_blank_values=True)
-    kept_params = sorted((name, value) for name, value in params if not is_tracking_param(name))
+    # DATA: "b=2&utm_source=x&a=1" -> ["a=1", "b=2"] -> "a=1&b=2"
+    # Raw pairs, not parsed and re-encoded: "?123" and "%20" must stay exactly as written.
+    pairs = [pair for pair in parts.query.split("&") if pair]
+    kept_pairs = sorted(pair for pair in pairs if not is_tracking_param(pair))
     path = parts.path.rstrip("/")
     # The empty last field drops the #fragment.
-    return urlunsplit((scheme, host, path, urlencode(kept_params), ""))
+    return urlunsplit((scheme, host, path, "&".join(kept_pairs), ""))

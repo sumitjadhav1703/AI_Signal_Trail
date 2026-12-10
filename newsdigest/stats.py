@@ -19,7 +19,8 @@ logger = logging.getLogger(__name__)
 def role_cost_usd(price: dict[str, float], usage: LLMUsage) -> float:
     """Cost of one role's tokens at one model's prices."""
     # OpenAI-style input_tokens already include the cached ones, so subtract them once.
-    uncached = usage.input_tokens - usage.cached_input_tokens
+    # max(..., 0): a provider that counts cached tokens apart would make this negative.
+    uncached = max(usage.input_tokens - usage.cached_input_tokens, 0)
     cost = (
         uncached * price["input"]
         + usage.cached_input_tokens * price["cached_input"]

@@ -8,6 +8,9 @@ WHY:    one small boundary (StructuredLLM) lets tests swap in FakeLLM; the cache
 
 import hashlib
 import json
+import logging
+import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -19,6 +22,8 @@ from pydantic import BaseModel, ValidationError
 from newsdigest import config
 from newsdigest.config import Settings
 from newsdigest.models import LLMUsage
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -70,7 +75,7 @@ class MetaLLM:
 
         response = self._call(system, user, schema)
         # Written only after a successful call, so failures are never cached.
-        write_cache(cache_file, response)
+        write_cache(cache_file, response.parsed)
         return response
 
     def _cache_key[T: BaseModel](self, system: str, user: str, schema: type[T]) -> str:
@@ -89,7 +94,7 @@ class MetaLLM:
                 {"role": "user", "content": user},
             ],
             response_format=schema,
-            temperature=0,
+            temperature=config.LLM_TEMPERATURE,
             reasoning_effort=self.reasoning_effort,
             max_completion_tokens=config.LLM_MAX_OUTPUT_TOKENS,
         )
@@ -120,15 +125,20 @@ def read_cache[T: BaseModel](cache_file: Path, schema: type[T]) -> T | None:
         return None
 
 
-def write_cache[T: BaseModel](cache_file: Path, response: LLMResponse[T]) -> None:
-    cache_data = {
-        "parsed": response.parsed.model_dump(mode="json"),
-        "usage": response.usage.model_dump(),
-    }
-    # Write a temp file, then rename: a run killed mid-write never leaves a half-written cache file.
-    temp_file = cache_file.with_suffix(".tmp")
-    temp_file.write_text(json.dumps(cache_data, ensure_ascii=False), encoding="utf-8")
-    temp_file.replace(cache_file)
+def write_cache(cache_file: Path, parsed: BaseModel) -> None:
+    """Save the answer; a failed write loses only the cache entry, never the paid answer."""
+    # Only the answer: a cache hit costs nothing, so the usage of the original call is not kept.
+    cache_data = {"parsed": parsed.model_dump(mode="json")}
+    # Process + thread id: two runs (or two API requests) writing at once never share a temp file.
+    temp_name = f"{cache_file.stem}.{os.getpid()}.{threading.get_ident()}.tmp"
+    temp_file = cache_file.with_name(temp_name)
+    try:
+        # Write a temp file, then rename: a run killed mid-write never leaves a half-written file.
+        temp_file.write_text(json.dumps(cache_data, ensure_ascii=False), encoding="utf-8")
+        temp_file.replace(cache_file)
+    except OSError as error:  # disk full, read-only folder: the run goes on without the cache
+        logger.warning("LLM cache file %s not written: %s", cache_file.name, error)
+        temp_file.unlink(missing_ok=True)
 
 
 def usage_from_sdk(usage: CompletionUsage | None) -> LLMUsage:

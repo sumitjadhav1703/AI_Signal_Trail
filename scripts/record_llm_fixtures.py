@@ -45,17 +45,26 @@ def write_answers(path: Path, answers: dict[str, str], stats: RunStats) -> None:
     )
 
 
+def refuse_partial(failures: int, path: Path) -> None:
+    """Stop before writing: a partial answer set would silently drop stories from --offline."""
+    if failures > 0:
+        raise SystemExit(f"{failures} LLM call(s) failed; {path} left unchanged. Re-run.")
+
+
 def record_extraction(settings: Settings, clusters: list[StoryCluster]) -> None:
     llm = MetaLLM(settings, settings.llm_model, config.LLM_CACHE_DIR)
     stats = RunStats()
     answers: dict[str, str] = {}
+    failures = 0
     for cluster in clusters:
         item = extract_cluster(cluster, llm, stats)
         if item is None:
+            failures += 1
             continue
         # Key = primary article URL: it appears in the user prompt, so FakeLLM can match it.
         key = cluster.primary_article().normalized_url
         answers[key] = item.model_dump_json(include=set(LLMExtraction.model_fields))
+    refuse_partial(failures, config.OFFLINE_LLM_RESPONSES)
     write_answers(config.OFFLINE_LLM_RESPONSES, answers, stats)
 
 
@@ -75,6 +84,7 @@ def record_verifier(settings: Settings, clusters: list[StoryCluster]) -> None:
         if check is not None and check.skipped_reason is None:
             key = cluster.primary_article().normalized_url  # the STORY line of the prompt
             answers[key] = VerifierAnswer(verdicts=check.verdicts).model_dump_json()
+    refuse_partial(stats.verify_failures, config.OFFLINE_VERIFIER_RESPONSES)
     write_answers(config.OFFLINE_VERIFIER_RESPONSES, answers, stats)
 
 

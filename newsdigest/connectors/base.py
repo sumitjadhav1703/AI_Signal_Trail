@@ -31,7 +31,8 @@ class RobotsDisallowedError(Exception):
 
 def robots_allows(robots_txt: str, url: str, user_agent: str) -> bool:
     parser = RobotFileParser()
-    parser.parse(robots_txt.splitlines())
+    # A UTF-8 byte order mark would glue onto "User-agent" and hide the first rule.
+    parser.parse(robots_txt.removeprefix("\ufeff").splitlines())
     return parser.can_fetch(user_agent, url)
 
 

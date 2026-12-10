@@ -1,6 +1,6 @@
 """
 WHAT: Phase 0 smoke test for the Meta Model API (run by hand, never in pytest).
-INPUT:  MODEL_API_KEY + LLM_BASE_URL from .env
+INPUT:  MODEL_API_KEY, LLM_BASE_URL, LLM_MODEL, VERIFIER_MODEL from .env (config.Settings)
 OUTPUT: log lines: available model IDs, which structured-output schema shape works, token usage
 WHY:    the API is new; we verify the exact call style before writing llm.py instead of guessing.
 """
@@ -10,20 +10,15 @@ from typing import Literal
 
 from openai import APIStatusError, OpenAI
 from pydantic import BaseModel, Field, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from newsdigest import config
+from newsdigest.config import Settings
 from newsdigest.models import LLMExtraction
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("smoke")
 
 TEXT = "Acme Robotics raised a $25M Series A led by Foo Ventures, the company said on Monday."
-
-
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-    llm_base_url: str = "https://api.meta.ai/v1"
-    model_api_key: str
 
 
 class FlatItem(BaseModel):
@@ -62,7 +57,7 @@ def try_parse(client: OpenAI, model: str, schema: type[BaseModel]) -> None:
             ],
             response_format=schema,
             reasoning_effort="minimal",
-            max_completion_tokens=2000,
+            max_completion_tokens=config.LLM_MAX_OUTPUT_TOKENS,
         )
         log.info(
             "OK   %-28s %-12s parsed=%s", model, schema.__name__, resp.choices[0].message.parsed
@@ -78,12 +73,18 @@ def try_parse(client: OpenAI, model: str, schema: type[BaseModel]) -> None:
 
 
 def main() -> None:
-    settings = Settings()  # type: ignore[call-arg]
-    client = OpenAI(base_url=settings.llm_base_url, api_key=settings.model_api_key)
-    ids = sorted(model.id for model in client.models.list())
-    log.info("models: %s", ids)
-    for model in ["muse-ember-1.1", "muse-spark-1.3-contributor"]:
-        for schema in [FlatItem, UnionWrapper, LLMExtraction]:
+    settings = Settings()
+    api_key = settings.model_api_key.get_secret_value()
+    client = OpenAI(base_url=settings.llm_base_url, api_key=api_key)
+    try:
+        ids = sorted(model.id for model in client.models.list())
+        log.info("models: %s", ids)
+    except APIStatusError as err:
+        # Status code only: the error message can echo the key.
+        log.info("FAIL models.list HTTP %s", err.status_code)
+    schemas: list[type[BaseModel]] = [FlatItem, UnionWrapper, LLMExtraction]
+    for model in [settings.llm_model, settings.verifier_model]:
+        for schema in schemas:
             try_parse(client, model, schema)
 
 

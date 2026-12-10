@@ -23,7 +23,7 @@ FAKE_OUTPUT_TOKENS = 50
 
 
 class FakeLLM:
-    """Returns the JSON of the first needle found in the user prompt, else the default."""
+    """Returns the JSON of the first needle ending a line of the user prompt, else the default."""
 
     def __init__(
         self, responses: dict[str, str], default: str | None, model: str = "fake-llm"
@@ -45,7 +45,8 @@ class FakeLLM:
 
     def _pick_answer(self, user: str) -> str:
         for needle, answer in self.responses.items():  # dict order: first match wins
-            if needle in user:
+            # needle + "\n": the URL "item?id=42" must not match the longer "item?id=4212".
+            if f"{needle}\n" in user:
                 return answer
         if self.default is None:
             raise KeyError("no canned answer matches the user prompt and there is no default")
@@ -54,17 +55,18 @@ class FakeLLM:
 
 def offline_llm() -> FakeLLM:
     """FakeLLM that replays the recorded real extraction answers."""
-    return replay_llm(config.OFFLINE_LLM_RESPONSES)
+    return replay_llm(config.OFFLINE_LLM_RESPONSES, model="fake-llm")
 
 
 def offline_verifier_llm() -> FakeLLM:
     """FakeLLM that replays the recorded real verifier answers."""
-    return replay_llm(config.OFFLINE_VERIFIER_RESPONSES)
+    # Another model name than the extractor, like live (the verifier must be a different model).
+    return replay_llm(config.OFFLINE_VERIFIER_RESPONSES, model="fake-verifier")
 
 
-def replay_llm(path: Path) -> FakeLLM:
+def replay_llm(path: Path, model: str) -> FakeLLM:
     """FakeLLM answering from a recorded JSON file, keyed by primary article URL."""
     # DATA: JSON file -> {primary article URL: answer JSON text}
     responses = json.loads(path.read_text(encoding="utf-8"))
     # No default: a story without a recorded answer fails (and is skipped), never guessed.
-    return FakeLLM(responses, default=None)
+    return FakeLLM(responses, default=None, model=model)

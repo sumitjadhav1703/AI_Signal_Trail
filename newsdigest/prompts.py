@@ -21,7 +21,10 @@ VERIFY_PROMPT_VERSION = "v2"  # bump when VERIFY_SYSTEM_PROMPT changes, to compa
 # sentence splitter if snippets start losing the deciding words.
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
-SYSTEM_PROMPT = """\
+# The spotlight rule in the prompt and in rank.py must name the same source count.
+MIN_SOURCES = config.SPOTLIGHT_MIN_SOURCES  # short name: the prompt line stays under 100 chars
+
+SYSTEM_PROMPT = f"""\
 You turn startup news into ONE structured digest item.
 The user message gives a SOURCES list of URLs, then one or more articles about the same story.
 
@@ -31,7 +34,7 @@ SECTIONS (choose exactly one):
   Fields: person, previous_role, new_role (new_role is null when the person only left).
 - hiring: a startup is hiring. Fields: company, stage, notable_roles, apply_or_source_url.
 - spotlight: what a startup does and why it matters. Fields: company, what_they_do,
-  why_it_matters. Use it ONLY for one named startup covered by 2 or more sources,
+  why_it_matters. Use it ONLY for one named startup covered by {MIN_SOURCES} or more sources,
   and only when the story is not a plain funding, hire or job post.
 - irrelevant: not news about one startup's funding, leadership move, hiring or spotlight.
   This includes roundups of many companies, market analysis, opinion pieces,
@@ -139,24 +142,23 @@ def source_sentences(cluster: StoryCluster) -> list[str]:
 
 
 def source_snippets(item: ExtractedItem, cluster: StoryCluster) -> list[str]:
-    """Source sentences that state a claim value, each once, capped, in source order.
+    """Source sentences that state a claim value, each once, in source order.
 
-    Each claim's first sentence is picked before the cap is filled, so many sentences about
-    one claim never push out the sentence that decides another claim.
+    Each claim's first sentence is always kept; the cap only limits the extra (filler)
+    sentences, so many sentences about one claim never push out another claim's only one.
     """
     claims = verify_claims(item)
     sentences = list(dict.fromkeys(source_sentences(cluster)))  # each once, first-seen order
     matching = [s for s in sentences if any(claim_in_text(claim, s) for claim in claims)]
-    # DATA: matching sentences -> priority order: each claim's first sentence, then the rest
-    picked: list[str] = []
+    # DATA: matching sentences -> each claim's first sentence + filler up to the cap
+    firsts: list[str] = []
     for claim in claims:
         first = next((s for s in matching if claim_in_text(claim, s)), None)
-        if first is not None and first not in picked:
-            picked.append(first)
-    for sentence in matching:
-        if sentence not in picked:
-            picked.append(sentence)
-    kept = picked[: config.VERIFY_MAX_SNIPPETS]
+        if first is not None and first not in firsts:
+            firsts.append(first)
+    filler = [sentence for sentence in matching if sentence not in firsts]
+    room = max(config.VERIFY_MAX_SNIPPETS - len(firsts), 0)
+    kept = firsts + filler[:room]
     return [sentence for sentence in matching if sentence in kept]
 
 

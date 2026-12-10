@@ -2,8 +2,8 @@
 WHAT: Settings from .env, the list of news sources, and model prices.
 INPUT:  environment variables / .env file (pydantic-settings)
 OUTPUT: Settings, SOURCES, file paths, fetch limits, LLM limits, PRICES_PER_MILLION, grounding,
-        verifier and rank thresholds — read by llm.py, prompts.py, connectors, cleaning,
-        grounding, rank, stats.py, cli.py, api.py
+        verifier and rank thresholds — read by connectors, cleaning, urls, dedup, llm, fake_llm,
+        prompts, grounding, pipeline, rank, stats, publish, cli, api, evals and scripts
 WHY:    all tunable values live here so no magic numbers hide in pipeline code.
 """
 
@@ -70,6 +70,9 @@ HTTP_ATTEMPTS = 3  # first try + 2 retries
 HTTP_RETRY_WAIT_SECONDS = 2.0
 
 # Cleaning
+# Query params that only track the click, never pick the page (plus any utm_*). Lowercase:
+# urls.py lowercases names before comparing.
+TRACKING_PARAMS = frozenset({"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "ref_src", "source"})
 ALLOWED_URL_SCHEMES = frozenset({"http", "https"})  # javascript:, mailto:, data: never reach output
 FALLBACK_TITLE_CHARS = 80  # an untitled article gets the start of its text as title
 ARTICLE_ID_LENGTH = 12  # hex chars of sha1: short, and a clash among a few hundred URLs is unlikely
@@ -138,6 +141,7 @@ PRICES_PER_MILLION: dict[str, dict[str, float]] = {
 }
 
 # LLM extraction
+LLM_TEMPERATURE = 0  # same input, same answer (both models accept 0, verified live)
 LLM_MAX_OUTPUT_TOKENS = 4000  # reasoning tokens count against it; a full answer was ~330 live
 LLM_TIMEOUT_SECONDS = 60.0  # the SDK default is 600 s: a stuck call would stall the run
 LLM_MAX_RETRIES = 2  # SDK retries timeouts, connection errors, 429 and 5xx with backoff

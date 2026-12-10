@@ -12,7 +12,7 @@ import logging
 
 from newsdigest.grounding import claim_in_text, normalize_for_match, quote_found
 from newsdigest.llm import StructuredLLM
-from newsdigest.llm_calls import ask_with_one_retry
+from newsdigest.llm_calls import ask_with_one_retry, error_summary
 from newsdigest.models import (
     ClaimVerdict,
     ExtractedItem,
@@ -56,18 +56,16 @@ def verify_item(
     if reason is not None:
         return with_llm_check(item, empty_check(llm.model, reason), item.needs_review)
     user = build_verify_prompt(item, cluster)
+    # One per item, not per call: the CLI compares it with verify_failures to spot an outage.
+    stats.verify_attempted += 1
     try:
         response = ask_with_one_retry(
             llm, VERIFY_SYSTEM_PROMPT, user, VerifierAnswer, VERIFY_ROLE, stats
         )
     except Exception as error:
         # Deliberately broad, like extraction: one failed check never crashes the run, and the
-        # item keeps its Layer 1 status (Layer 1 is the gate). Type and status only: an SDK
-        # error message can echo the API key.
-        status = getattr(error, "status_code", None)
-        logger.warning(
-            "verify %s failed: %s (status %s)", item.cluster_id, type(error).__name__, status
-        )
+        # item keeps its Layer 1 status (Layer 1 is the gate).
+        logger.warning("verify %s failed: %s", item.cluster_id, error_summary(error))
         stats.verify_failures += 1
         failed = empty_check(llm.model, f"verifier failed: {type(error).__name__}")
         return with_llm_check(item, failed, item.needs_review)
@@ -116,19 +114,23 @@ def final_verdicts(
     claims: list[str], verdicts: list[ClaimVerdict], cluster: StoryCluster
 ) -> dict[str, Verdict]:
     """One verdict per claim: the worst one given; a claim with no verdict is unclear."""
-    # DATA: list[ClaimVerdict] -> {claim: [checked verdicts]} -> {claim: worst verdict}
-    found: dict[str, list[Verdict]] = {claim: [] for claim in claims}
-    # The model may echo a claim in another case or spacing: match on the normalized form.
+    # The model may echo a claim in another case or spacing, and two claims may differ only in
+    # case ("Foo Ventures", "FOO VENTURES"): all match on the normalized form, one verdict.
     claim_by_key = {normalize_for_match(claim): claim for claim in claims}
+    # DATA: list[ClaimVerdict] -> {claim key: [checked verdicts]} -> {claim: worst verdict}
+    found: dict[str, list[Verdict]] = {key: [] for key in claim_by_key}
     for verdict in verdicts:
-        claim = claim_by_key.get(normalize_for_match(verdict.claim))
-        if claim is None:
+        key = normalize_for_match(verdict.claim)
+        if key not in claim_by_key:
             logger.info("verifier answered an unknown claim, ignored: %r", verdict.claim)
             continue
-        found[claim].append(checked_verdict(verdict, claim, cluster))
+        found[key].append(checked_verdict(verdict, claim_by_key[key], cluster))
     return {
-        claim: next((worst for worst in WORST_FIRST if worst in given), "unclear")
-        for claim, given in found.items()
+        claim: next(
+            (worst for worst in WORST_FIRST if worst in found[normalize_for_match(claim)]),
+            "unclear",
+        )
+        for claim in claims
     }
 
 

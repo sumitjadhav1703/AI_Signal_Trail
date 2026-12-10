@@ -121,6 +121,7 @@ class RunStats(BaseModel):
     verify_prompt_version: str = ""  # which VERIFY_SYSTEM_PROMPT checked the items
     verifier_model: str = ""  # Layer 2 model, shown next to its token usage
     verify_flags_added: int = 0  # items Layer 1 passed and the verifier flagged
+    verify_attempted: int = 0  # items sent to the verifier (retries and skipped items not counted)
     verify_failures: int = 0  # items the verifier could not check (kept at their Layer 1 status)
     estimated_cost_usd: float = 0.0  # from token usage and config.PRICES_PER_MILLION
     runtime_seconds: float = 0.0  # wall time of the whole pipeline run
@@ -267,6 +268,13 @@ class ItemChecks(BaseModel):
 
     code: CodeCheck | None = None
     llm: LLMCheck | None = None
+
+    def all_reasons(self) -> list[str]:
+        """Layer 1 reasons, then Layer 2 reasons (one helper for the digest and the evals)."""
+        reasons = list(self.code.reasons) if self.code is not None else []
+        if self.llm is not None:
+            reasons += self.llm.reasons
+        return reasons
 
 
 class ExtractedItem(LLMExtraction):

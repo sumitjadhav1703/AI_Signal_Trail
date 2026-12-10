@@ -17,7 +17,7 @@ import typer
 from newsdigest import config
 from newsdigest.config import Settings
 from newsdigest.connectors.base import GetText, fixture_get_text, http_get_text
-from newsdigest.fake_llm import offline_llm, offline_verifier_llm
+from newsdigest.fake_llm import FakeLLM, offline_llm, offline_verifier_llm
 from newsdigest.llm import MetaLLM, StructuredLLM
 from newsdigest.models import LLMUsage, RunStats, StoredEdition
 from newsdigest.pipeline import Stage, run_pipeline
@@ -47,7 +47,8 @@ def print_stats(stats: RunStats) -> None:
     typer.echo(f"Verify flags added: {stats.verify_flags_added}")
     typer.echo(f"Verifier failures: {stats.verify_failures}")
     verify_calls = stats.llm_calls.get(VERIFY_ROLE, 0)
-    if stats.verify_failures > 0 and stats.verify_failures == verify_calls:
+    # Items, not calls: retries and cache hits make the call count differ from the item count.
+    if stats.verify_failures > 0 and stats.verify_failures == stats.verify_attempted:
         # A full outage fails open: every item keeps its Layer 1 status, so say it loudly.
         typer.echo("WARNING: every verifier call failed; items were not checked by Layer 2")
     # Counted before the caps: rank keeps only some flagged items per section.
@@ -59,7 +60,7 @@ def print_stats(stats: RunStats) -> None:
     typer.echo(f"Tokens in/out: {usage.input_tokens} / {usage.output_tokens}")
     verify_usage = stats.llm_usage.get(VERIFY_ROLE, LLMUsage())
     typer.echo(
-        f"Verifier {stats.verifier_model}: {stats.llm_calls.get(VERIFY_ROLE, 0)} calls, "
+        f"Verifier {stats.verifier_model}: {verify_calls} calls, "
         f"tokens in/out {verify_usage.input_tokens} / {verify_usage.output_tokens}"
     )
 
@@ -104,6 +105,10 @@ def run(
         typer.echo("OFFLINE / FAKE LLM")
         get_text, fetched_at = fixture_get_text, config.OFFLINE_FETCHED_AT
         llm, verifier = offline_llm(), offline_verifier_llm()
+    elif until == "dedup":
+        # Dedup calls no LLM, so debugging fetch and clustering needs no API key.
+        get_text, fetched_at = http_get_text, datetime.now(UTC)
+        llm = verifier = FakeLLM({}, default=None, model="unused")
     else:
         settings = Settings()
         get_text, fetched_at = http_get_text, datetime.now(UTC)

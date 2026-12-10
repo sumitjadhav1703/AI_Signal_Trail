@@ -75,6 +75,12 @@ def write_debug_json(path: Path, items: Sequence[BaseModel]) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def clear_debug_json(debug_dir: Path) -> None:
+    """Delete the stage files of an earlier run: a stale 05_ranked.json would look current."""
+    for stage_file in debug_dir.glob("*.json"):  # only *.json: other files are the user's
+        stage_file.unlink()
+
+
 def run_pipeline(
     get_text: GetText,
     llm: StructuredLLM,
@@ -84,6 +90,7 @@ def run_pipeline(
     until: Stage = "rank",
 ) -> PipelineResult:
     """Run every stage up to `until`, writing one debug file per stage."""
+    clear_debug_json(debug_dir)
     ingested = ingest(config.SOURCES, get_text, fetched_at)
     stats = ingested.stats
     write_debug_json(debug_dir / "01_articles.json", ingested.articles)

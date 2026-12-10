@@ -26,24 +26,34 @@ logger = logging.getLogger(__name__)
 # Single words are skipped: too often a sentence start or a generic term ("The", "AI", "CEO").
 NAME_RUN = re.compile(r"\b[A-Z]\w*(?:\s+[A-Z]\w*)+")
 # A money amount: "$25M", "$25 million", "€3.5 million", "£1,200,000".
+# No letter before the symbol: "A$", "C$", "HK$", "US$" are other currencies, not "$".
+# No "-"/"–" + digit after the number: "$30–40 billion" is a range, not "$30".
 AMOUNT = re.compile(
-    r"([$€£])\s?(\d[\d,]*(?:\.\d+)?)\s?(million|billion|bn|m|b|k)?\b", re.IGNORECASE
+    r"(?<![A-Za-z])([$€£])\s?(\d[\d,]*(?:\.\d+)?)(?![\d.,]*\s?[-–]\s?\d)"
+    r"\s?(trillion|billion|million|tn|bn|mn|mm|m|b|k)?\b",
+    re.IGNORECASE,
 )
 AMOUNT_UNITS = {
     "k": 1_000,
     "m": 1_000_000,
+    "mn": 1_000_000,
+    "mm": 1_000_000,  # finance shorthand: "$25MM"
     "million": 1_000_000,
     "b": 1_000_000_000,
     "bn": 1_000_000_000,
     "billion": 1_000_000_000,
+    "tn": 1_000_000_000_000,
+    "trillion": 1_000_000_000_000,
 }
+RAPIDFUZZ_MAX_SCORE = 100  # rapidfuzz scores 0..100; pair_score works on 0..1
 # One capitalized word of 3+ letters in a title: "Helix", "Kyutai" ("AI" is too short).
 TITLE_WORD = re.compile(r"\b[A-Z]\w{2,}")
 
 
-def text_length_key(article: Article) -> tuple[int, str]:
-    """Sort key: longer text wins; the id breaks ties so input order never matters."""
-    return (len(article.clean_text), article.id)
+def text_length_key(article: Article) -> tuple[int, str, str, str]:
+    """Sort key: longer text wins; ties go to id, then source, then text, so input order never
+    matters (copies of one URL share an id)."""
+    return (len(article.clean_text), article.id, article.source_name, article.clean_text)
 
 
 def merge_exact_urls(articles: list[Article]) -> list[Article]:
@@ -106,7 +116,8 @@ def text_cosines(articles: list[Article]) -> list[list[float]]:
 def pair_score(a: Article, b: Article, text_cosine: float) -> float:
     """0..1 score that two articles report the same story; text_cosine comes from text_cosines."""
     # default_process lowercases, so "Raises" and "raises" match.
-    title_score = fuzz.token_set_ratio(a.title, b.title, processor=utils.default_process) / 100
+    title_ratio = fuzz.token_set_ratio(a.title, b.title, processor=utils.default_process)
+    title_score = title_ratio / RAPIDFUZZ_MAX_SCORE
     score = config.DEDUP_TITLE_WEIGHT * title_score + config.DEDUP_TEXT_WEIGHT * text_cosine
     # One shared name is weak (same company, other news); several names/amounts mean same event.
     shared_count = len(shared_entities(dedup_text(a), dedup_text(b)))

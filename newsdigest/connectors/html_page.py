@@ -15,16 +15,20 @@ from newsdigest.models import RawArticle, Source
 
 
 def row_posted_at(row: Tag) -> datetime | None:
-    """Posting time from the next row: <span class="age" title="2026-12-08T12:02:17">."""
+    """Posting time from the next row: <span class="age" title="2026-12-08T12:02:17 1765195337">."""
     subtext_row = row.find_next_sibling("tr")
     age = subtext_row.select_one("span.age") if subtext_row else None
     if age is None:
         return None
+    # DATA: "2026-12-08T12:02:17 1765195337" -> "2026-12-08T12:02:17" (the unix seconds are dropped)
+    iso_time = str(age.get("title", "")).partition(" ")[0]
     try:
-        posted_at = datetime.fromisoformat(str(age.get("title", "")))
+        posted_at = datetime.fromisoformat(iso_time)
     except ValueError:
         return None
-    return posted_at.replace(tzinfo=UTC)  # HN prints UTC without an offset
+    if posted_at.tzinfo is None:
+        return posted_at.replace(tzinfo=UTC)  # HN prints UTC without an offset
+    return posted_at.astimezone(UTC)
 
 
 def parse_hn_jobs(html: str, source: Source, max_items: int) -> list[RawArticle]:

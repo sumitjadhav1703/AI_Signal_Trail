@@ -39,7 +39,8 @@ def ask[T: BaseModel](
     try:
         response = llm.extract_structured(system, user, schema)
     except Exception:
-        # A failed attempt (invalid answer, refusal, API error) was still a real API call.
+        # Counted as an attempted call: an invalid answer or refusal reached the API, but a
+        # connection error may not have.
         count_api_call(stats, role)
         raise
     if response.from_cache:
@@ -49,6 +50,14 @@ def ask[T: BaseModel](
     total = stats.llm_usage.get(role, LLMUsage())
     stats.llm_usage[role] = total.add(response.usage)
     return response
+
+
+def error_summary(error: Exception) -> str:
+    """Error type and HTTP status for logs; never the message, because it can echo the API key."""
+    status = getattr(error, "status_code", None)
+    if status is None:
+        return type(error).__name__
+    return f"{type(error).__name__} (status {status})"
 
 
 def count_api_call(stats: RunStats, role: str) -> None:

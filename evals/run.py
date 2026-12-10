@@ -77,9 +77,13 @@ def decided_by(row: ScoredPair) -> str:
     return "score"
 
 
+def cell(text: str) -> str:
+    """Text safe for one table cell: a newline would end the row, a "|" would split the cell."""
+    return " ".join(text.split()).replace("|", "/")
+
+
 def short(article: Article) -> str:
-    title = article.title.replace("|", "/")  # a "|" would break the table
-    return f"{article.source_name}: {title[:SHORT_TITLE_CHARS]}"
+    return f"{article.source_name}: {cell(article.title)[:SHORT_TITLE_CHARS]}"
 
 
 def pair_table(scored: list[ScoredPair], articles: list[Article]) -> list[str]:
@@ -142,8 +146,8 @@ def false_flag_line(report: SeededReport) -> str:
 def case_table(report: SeededReport) -> list[str]:
     lines = ["| kind | card | code flag | LLM flag | LLM failed | reasons |", "|" + "---|" * 6]
     for case in report.cases:
-        reasons = "; ".join(case.reasons).replace("|", "/")
-        headline = case.headline[:SHORT_TITLE_CHARS].replace("|", "/")
+        reasons = cell("; ".join(case.reasons))
+        headline = cell(case.headline)[:SHORT_TITLE_CHARS]
         lines.append(
             f"| {case.kind} | {headline} | {case.code_flag} | {case.llm_flag} "
             f"| {case.llm_failed} | {reasons} |"
@@ -190,7 +194,8 @@ def interpretation_section() -> list[str]:
         '"either" equals "code". Layer 2\'s own value shows on `seeking` and '
         "`misattributed_amount`: every word is in the text, only the meaning is wrong.",
         f"- Dedup: this set does NOT justify {config.DEDUP_THRESHOLD:.2f} on its own. Every "
-        "negative the score decides is easy, so precision is 1.00 at every threshold and the best "
+        "negative the score decides is easy, so precision is 1.00 at every threshold that merges "
+        "anything and the best "
         "F1 here comes from a lower threshold. The production value is kept because of the Phase 1 "
         "near-miss table (same company, different event, scores up to 0.70; docs/decisions.md).",
         "- Pair 6 (Citizens of Soil, two different rounds) scores above the threshold: the "

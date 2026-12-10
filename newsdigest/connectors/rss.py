@@ -9,6 +9,7 @@ WHY:    feedparser handles broken XML and date formats; our sources put the full
 import calendar
 import io
 from datetime import UTC, datetime
+from urllib.parse import urljoin
 
 import feedparser
 
@@ -38,7 +39,8 @@ def parse_feed(feed_text: str, source: Source, max_items: int) -> list[RawArticl
     articles = [
         RawArticle(
             title=entry.get("title", ""),
-            url=entry.link,
+            # A relative <link>/2026/story</link> is resolved against the feed URL.
+            url=urljoin(source.url, entry.link),
             published_at=entry_published_at(entry),
             source_name=source.name,
             raw_html=entry_html(entry),

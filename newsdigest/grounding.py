@@ -9,6 +9,7 @@ WHY:    the LLM can invent URLs, amounts, names, roles and quotes; deterministic
 
 import logging
 import re
+import unicodedata
 
 from newsdigest import config
 from newsdigest.dedup import AMOUNT, money_amounts
@@ -17,14 +18,33 @@ from newsdigest.urls import normalize_url
 
 logger = logging.getLogger(__name__)
 
-# Curly quotes and long dashes from news HTML -> the plain ones an LLM usually writes.
-PLAIN_PUNCTUATION = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-"})
+# Curly quotes, other-language quotes and Unicode dashes from news HTML -> the plain ones an
+# LLM usually writes. Soft hyphens and zero-width spaces are invisible, so they are dropped.
+PLAIN_PUNCTUATION = str.maketrans(
+    {
+        "“": '"',
+        "”": '"',
+        "„": '"',
+        "«": '"',
+        "»": '"',
+        "‘": "'",
+        "’": "'",
+        "–": "-",
+        "—": "-",
+        "\u2010": "-",  # hyphen
+        "\u2011": "-",  # non-breaking hyphen
+        "\u00ad": None,  # soft hyphen
+        "\u200b": None,  # zero-width space
+    }
+)
 
 
 def normalize_for_match(text: str) -> str:
     """Lowercase, plain quotes and dashes, single spaces: so only real differences remain."""
+    # NFC: "u" + combining dots (one HTML source) and "ü" (another) become the same character.
+    composed = unicodedata.normalize("NFC", text)
     # split() with no argument also splits on newlines, tabs and non-breaking spaces.
-    return " ".join(text.lower().translate(PLAIN_PUNCTUATION).split())
+    return " ".join(composed.lower().translate(PLAIN_PUNCTUATION).split())
 
 
 def cluster_text(cluster: StoryCluster) -> str:
@@ -203,10 +223,12 @@ def checked_apply_url(item: ExtractedItem, cluster: StoryCluster, check: CodeChe
     apply_url = cluster_url_or_none(item.apply_or_source_url, cluster)
     if apply_url is not None:
         return apply_url
-    check.reasons.append(
-        f"apply URL {item.apply_or_source_url!r} is not a source URL: "
-        "replaced by the primary article URL"
-    )
+    # A None apply URL was not invented: replace it without a note.
+    if item.apply_or_source_url is not None:
+        check.reasons.append(
+            f"apply URL {item.apply_or_source_url!r} is not a source URL: "
+            "replaced by the primary article URL"
+        )
     return cluster.primary_article().normalized_url
 
 

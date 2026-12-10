@@ -230,14 +230,6 @@ CORRUPTIONS: dict[str, Corruption] = {
 }
 
 
-def all_reasons(item: ExtractedItem) -> list[str]:
-    """Layer 1 reasons, then Layer 2 reasons."""
-    reasons = list(item.checks.code.reasons) if item.checks.code else []
-    if item.checks.llm is not None:
-        reasons += item.checks.llm.reasons
-    return reasons
-
-
 def measure_case(
     kind: str, item: ExtractedItem, cluster: StoryCluster, verifier: StructuredLLM
 ) -> SeededCase:
@@ -260,7 +252,7 @@ def measure_case(
         code_flag=layer1.needs_review,
         llm_flag=layer2.needs_review,  # the input was False, so only the verifier set it
         llm_failed=stats.verify_failures > 0,
-        reasons=all_reasons(layer2),
+        reasons=layer2.checks.all_reasons(),
     )
 
 

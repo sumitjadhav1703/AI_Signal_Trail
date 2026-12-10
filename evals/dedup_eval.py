@@ -76,9 +76,7 @@ def ratio(part: int, whole: int) -> float | None:
 
 def pair_metrics(labels: list[bool], predictions: list[bool]) -> PairMetrics:
     """Confusion counts, precision, recall and F1 of "same story" predictions."""
-    if len(labels) != len(predictions):
-        raise ValueError("labels and predictions differ in length")
-    pairs = list(zip(labels, predictions, strict=True))
+    pairs = list(zip(labels, predictions, strict=True))  # strict: different lengths raise
     tp = sum(label and guess for label, guess in pairs)
     fp = sum(not label and guess for label, guess in pairs)
     fn = sum(label and not guess for label, guess in pairs)

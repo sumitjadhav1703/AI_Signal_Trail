@@ -4,9 +4,11 @@ INPUT:  PipelineResult (stats + ranked items) — from pipeline.py via publish.p
 OUTPUT: Edition, edition.md text, edition.json text — written by publish.py, stored by storage.py
 WHY:    pure and deterministic (the caller passes the time), so the same run always gives
         the same files; status comes only from needs_review, so a flag can never be lost.
-        LLM text is collapsed to one line and URLs sit in <...>, so it cannot break the markdown.
+        LLM text is collapsed to one line, a leading markdown marker is escaped and URLs sit in
+        <...>, so it cannot break the markdown.
 """
 
+import re
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -60,18 +62,17 @@ FLAG_MARK = "⚠ needs review"
 EMPTY_SECTION = "_No items in this edition._"
 OFFLINE_BANNER = "> OFFLINE / FAKE LLM — replayed fixtures, not a live run."
 
+# A line starting like this is a heading, quote, list item or rule: "#", ">", "- ", "---".
+BLOCK_MARKER = re.compile(r"^([#>]|[-*+](\s|$)|-{3,})")
+# "1. " / "1) " starts a numbered list; a backslash before a digit is no escape, so the
+# backslash goes before the "." or ")".
+NUMBER_MARKER = re.compile(r"^(\d+)([.)](\s|$))")
+
 
 def review_reasons(ranked: RankedItem) -> list[str]:
     """Layer 1 reasons then Layer 2 reasons, only for flagged items (a note alone is no flag)."""
     item = ranked.item
-    if not item.needs_review:
-        return []
-    reasons: list[str] = []
-    if item.checks.code is not None:
-        reasons.extend(item.checks.code.reasons)
-    if item.checks.llm is not None:
-        reasons.extend(item.checks.llm.reasons)
-    return reasons
+    return item.checks.all_reasons() if item.needs_review else []
 
 
 def to_edition_item(ranked: RankedItem) -> EditionItem:
@@ -151,12 +152,8 @@ def all_cards(edition: Edition) -> list[EditionItem]:
 
 
 def review_count_text(edition: Edition) -> str:
-    count = flagged_count(edition)
+    count = sum(card.status == "needs_review" for card in all_cards(edition))
     return f"{count} needs review" if count == 1 else f"{count} need review"
-
-
-def flagged_count(edition: Edition) -> int:
-    return sum(card.status == "needs_review" for card in all_cards(edition))
 
 
 def render_header(edition: Edition) -> str:
@@ -164,8 +161,10 @@ def render_header(edition: Edition) -> str:
     lines = [f"# Startup News Digest — {edition.generated_at:%Y-%m-%d}"]
     if edition.mode == "offline":
         lines.append(OFFLINE_BANNER)
+    count = len(all_cards(edition))
+    stories = "1 story" if count == 1 else f"{count} stories"
     lines.append(
-        f"{len(all_cards(edition))} stories: {len(sections.fundraising)} fundraising, "
+        f"{stories}: {len(sections.fundraising)} fundraising, "
         f"{len(sections.talent_moves)} talent moves, {len(sections.hiring)} hiring, "
         f"{len(sections.spotlight)} spotlight. {review_count_text(edition)}."
     )
@@ -179,8 +178,14 @@ def render_section(title: str, cards: list[EditionItem]) -> str:
 
 
 def one_line(text: str) -> str:
-    """Collapse newlines and runs of spaces, so LLM text cannot start a markdown heading."""
-    return " ".join(text.split())
+    """Collapse newlines and runs of spaces, and escape a leading markdown marker, so LLM text
+    cannot become a heading, quote, list or rule. A backslash before punctuation shows as-is."""
+    text = " ".join(text.split())
+    if NUMBER_MARKER.match(text):
+        return NUMBER_MARKER.sub(r"\1\\\2", text, count=1)
+    if BLOCK_MARKER.match(text):
+        return "\\" + text
+    return text
 
 
 def render_item(card: EditionItem) -> str:
@@ -220,8 +225,12 @@ def link_label(url: str) -> str:
 
 
 def render_sources(urls: list[str]) -> str:
-    # <url>: a ")" or a space inside the URL cannot end the link early.
-    links = [f"[{link_label(url)}](<{url}>)" for url in urls]
+    # <url>: a ")" or a space inside the URL cannot end the link early; a "<" or ">" could,
+    # so those two are percent-encoded (the same URL to a browser).
+    links = []
+    for url in urls:
+        target = url.replace("<", "%3C").replace(">", "%3E")
+        links.append(f"[{link_label(url)}](<{target}>)")
     return "Sources: " + ", ".join(links)
 
 

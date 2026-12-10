@@ -9,7 +9,7 @@ WHY:    one retry fixes most invalid answers; after that the cluster is skipped,
 import logging
 
 from newsdigest.llm import StructuredLLM
-from newsdigest.llm_calls import ask_with_one_retry
+from newsdigest.llm_calls import ask_with_one_retry, error_summary
 from newsdigest.models import (
     ExtractedItem,
     ExtractResult,
@@ -51,11 +51,7 @@ def extract_cluster(
     except Exception as error:
         # Deliberately broad: this is the run boundary. A twice-invalid answer, a refusal, a
         # down API or anything else unexpected skips this one cluster instead of crashing the run.
-        # Type and HTTP status only: an SDK error message can echo the API key.
-        status = getattr(error, "status_code", None)
-        logger.warning(
-            "cluster %s skipped: %s (status %s)", cluster.cluster_id, type(error).__name__, status
-        )
+        logger.warning("cluster %s skipped: %s", cluster.cluster_id, error_summary(error))
         return None
     # DATA: LLMExtraction -> ExtractedItem (+ cluster_id and article_ids for grounding)
     return ExtractedItem(
