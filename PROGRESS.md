@@ -60,4 +60,4 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - [x] final reviewer audit against PDF brief + AGENT_PLAN §10 (docs/review_log.md: 3 code fixes, docs fixed)
 - [ ] demo video recorded (user)
 - Final real run 2026-12-10 (afternoon): EU-Startups answered 403 on robots.txt -> skipped by design; examples/ kept from the morning run with all 3 sources (README limitation).
-- [ ] user decides: keep the brief PDF + AGENT_PLAN.md in the repo before any public push
+- [x] brief PDF + AGENT_PLAN.md untracked + gitignored (a32edd7); user chose to keep git history (both remain in old commits)
