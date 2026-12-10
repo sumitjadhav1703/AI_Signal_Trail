@@ -35,6 +35,9 @@ stay offline in `tests/test_evals.py` (FakeLLM, no keys). The pipeline (`newsdig
   - `seeking`: SOURCE text changed from done to planned ("has raised" -> "is seeking to raise", "raises" -> "seeks",
     "secures" -> "seeks", "closed" -> "is raising") in every article of the cluster; the card is unchanged.
     Only when at least one replacement happened.
+    Also rewrites article TITLES and the card's `evidence_quote` the same way (agreed in RED): the extractor would have
+    quoted the changed text, and a leftover "raised" in a title would hand the verifier the answer. Every other card
+    field is unchanged.
   - `invented_role`: hiring `notable_roles` gets one role not in the text.
 - For every correct card and every corrupted copy: run Layer 1 (`grounding.ground_item` on the item as extracted,
   i.e. reset checks) -> `code_flag`; run the verifier on the Layer-1 result with `needs_review` forced False so the
