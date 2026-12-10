@@ -1,0 +1,1228 @@
+{
+  "edition_id": "20261210T052246Z-live",
+  "generated_at": "2026-12-10T05:22:46.075103Z",
+  "mode": "live",
+  "sections": {
+    "fundraising": [
+      {
+        "id": "e20f81e8f2a3",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "Citizens of Soil raises €3.5 million to fuel UK and US expansion",
+        "summary": "Citizens of Soil has raised €3.5 million (£3 million) in a round led by Growth Partner, with FIGR Ventures reinvesting alongside DOEN Ventures, Rianta Capital and angel investors. The funding will accelerate UK growth and expand into the US.",
+        "published_at": "2026-12-09T15:54:32Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "EU-Startups"
+        ],
+        "source_urls": [
+          "https://www.eu-startups.com/2026/12/british-olive-oil-brand-citizens-of-soil-raises-e3-5-million-to-fuel-uk-and-us-expansion"
+        ],
+        "company": "Citizens of Soil",
+        "round": null,
+        "amount": "€3.5 million (£3 million)",
+        "investors": [
+          "Growth Partner",
+          "FIGR Ventures",
+          "DOEN Ventures",
+          "Rianta Capital",
+          "angel investors"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Citizens of Soil, an extra virgin olive oil brand founded by husband-and-wife team Sarah and Michael Vachon, has raised €3.5 million (£3 million) to accelerate its UK growth and expand into the US",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Citizens of Soil",
+              "amount: €3.5 million (£3 million)",
+              "investor: Growth Partner",
+              "investor: FIGR Ventures",
+              "investor: DOEN Ventures",
+              "investor: Rianta Capital",
+              "investor: angel investors"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Citizens of Soil",
+                "verdict": "supported",
+                "reason": "Snippets state Citizens of Soil raised the round.",
+                "evidence_quote": "Citizens of Soil, an extra virgin olive oil brand founded by husband-and-wife team Sarah and Michael Vachon, has raised €3.5 million (£3 million) to accelerate its UK growth and expand into the US – following a period of rapid growth across supermarket retail and its direct-to-consumer Olive Oil Club."
+              },
+              {
+                "claim": "amount: €3.5 million (£3 million)",
+                "verdict": "supported",
+                "reason": "Snippets state the exact raised amount.",
+                "evidence_quote": "Citizens of Soil, an extra virgin olive oil brand founded by husband-and-wife team Sarah and Michael Vachon, has raised €3.5 million (£3 million) to accelerate its UK growth and expand into the US – following a period of rapid growth across supermarket retail and its direct-to-consumer Olive Oil Club."
+              },
+              {
+                "claim": "investor: Growth Partner",
+                "verdict": "supported",
+                "reason": "Snippets state Growth Partner led the round.",
+                "evidence_quote": "The investment round was led by Growth Partner."
+              },
+              {
+                "claim": "investor: FIGR Ventures",
+                "verdict": "supported",
+                "reason": "Snippets list FIGR Ventures as reinvesting in the round.",
+                "evidence_quote": "With FIGR Ventures reinvesting alongside DOEN Ventures, Rianta Capital and angel investors."
+              },
+              {
+                "claim": "investor: DOEN Ventures",
+                "verdict": "supported",
+                "reason": "Snippets list DOEN Ventures as participating in the round.",
+                "evidence_quote": "With FIGR Ventures reinvesting alongside DOEN Ventures, Rianta Capital and angel investors."
+              },
+              {
+                "claim": "investor: Rianta Capital",
+                "verdict": "supported",
+                "reason": "Snippets list Rianta Capital as participating in the round.",
+                "evidence_quote": "With FIGR Ventures reinvesting alongside DOEN Ventures, Rianta Capital and angel investors."
+              },
+              {
+                "claim": "investor: angel investors",
+                "verdict": "supported",
+                "reason": "Snippets list angel investors as participating in the round.",
+                "evidence_quote": "With FIGR Ventures reinvesting alongside DOEN Ventures, Rianta Capital and angel investors."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "8f405e758246",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "LatentWorlds raises €28 million Seed round",
+        "summary": "LatentWorlds, a Dutch data infrastructure company for physical AI, has raised a €28 million ($31 million) Seed round led by Northzone to expand deployments globally, grow its product and team, and open a new office in San Francisco in 2027.",
+        "published_at": "2026-12-09T14:33:45Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "EU-Startups"
+        ],
+        "source_urls": [
+          "https://www.eu-startups.com/2026/12/dutch-startup-latentworlds-raises-e28-million-for-the-global-deployment-of-physical-ai"
+        ],
+        "company": "LatentWorlds",
+        "round": "Seed",
+        "amount": "€28 million ($31 million)",
+        "investors": [
+          "Northzone",
+          "Forward One",
+          "Graduate Ventures",
+          "Inception Fund",
+          "Creator Fund",
+          "ZeroPrime",
+          "DCG",
+          "Illusian"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "LatentWorlds, a Dutch data infrastructure company for physical AI, has raised a €28 million ($31 million) Seed round in order to expand deployments globally, grow its product and team, and will open a new office in San Francisco in 2027.",
+        "confidence": 0.98,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: LatentWorlds",
+              "round: Seed",
+              "amount: €28 million ($31 million)",
+              "investor: Northzone",
+              "investor: Forward One",
+              "investor: Graduate Ventures",
+              "investor: Inception Fund",
+              "investor: Creator Fund",
+              "investor: ZeroPrime",
+              "investor: DCG",
+              "investor: Illusian"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: LatentWorlds",
+                "verdict": "supported",
+                "reason": "Snippets name LatentWorlds as the company that raised the round.",
+                "evidence_quote": "LatentWorlds, a Dutch data infrastructure company for physical AI, has raised a €28 million ($31 million) Seed round in order to expand deployments globally, grow its product and team, and will open a new office in San Francisco in 2027."
+              },
+              {
+                "claim": "round: Seed",
+                "verdict": "supported",
+                "reason": "Snippets explicitly call it a Seed round.",
+                "evidence_quote": "LatentWorlds, a Dutch data infrastructure company for physical AI, has raised a €28 million ($31 million) Seed round in order to expand deployments globally, grow its product and team, and will open a new office in San Francisco in 2027."
+              },
+              {
+                "claim": "amount: €28 million ($31 million)",
+                "verdict": "supported",
+                "reason": "Snippets state the same raised amount.",
+                "evidence_quote": "LatentWorlds, a Dutch data infrastructure company for physical AI, has raised a €28 million ($31 million) Seed round in order to expand deployments globally, grow its product and team, and will open a new office in San Francisco in 2027."
+              },
+              {
+                "claim": "investor: Northzone",
+                "verdict": "supported",
+                "reason": "Snippets state Northzone led the round.",
+                "evidence_quote": "The round was led by venture firm Northzone."
+              },
+              {
+                "claim": "investor: Forward One",
+                "verdict": "supported",
+                "reason": "Snippets list Forward One as a participant.",
+                "evidence_quote": "Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round."
+              },
+              {
+                "claim": "investor: Graduate Ventures",
+                "verdict": "supported",
+                "reason": "Snippets list Graduate Ventures as a participant.",
+                "evidence_quote": "Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round."
+              },
+              {
+                "claim": "investor: Inception Fund",
+                "verdict": "supported",
+                "reason": "Snippets list Inception Fund as a participant.",
+                "evidence_quote": "Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round."
+              },
+              {
+                "claim": "investor: Creator Fund",
+                "verdict": "supported",
+                "reason": "Snippets list Creator Fund as a participant.",
+                "evidence_quote": "Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round."
+              },
+              {
+                "claim": "investor: ZeroPrime",
+                "verdict": "supported",
+                "reason": "Snippets list ZeroPrime as a participant.",
+                "evidence_quote": "Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round."
+              },
+              {
+                "claim": "investor: DCG",
+                "verdict": "supported",
+                "reason": "Snippets list DCG as a participant.",
+                "evidence_quote": "Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round."
+              },
+              {
+                "claim": "investor: Illusian",
+                "verdict": "supported",
+                "reason": "Snippets list Illusian as a participant.",
+                "evidence_quote": "Forward One, Graduate Ventures, Inception Fund, Creator Fund, ZeroPrime, DCG, and Illusian participated in the oversubscribed round."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "5c1266258771",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "Rivan Industries completes €92 million Series B",
+        "summary": "Rivan Industries completed a Series B funding round worth €92 million ($100 million), led by Ribbit Capital with participation from Hummingbird and existing investors Plural and IQ Capital. The funding will support expansion, hiring for over 100 roles, and scaling manufacturing.",
+        "published_at": "2026-12-09T11:36:43Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "EU-Startups"
+        ],
+        "source_urls": [
+          "https://www.eu-startups.com/2026/12/europes-energy-ambitions-get-a-e92-million-boost-as-rivan-industries-scales-synthetic-fuel-production"
+        ],
+        "company": "Rivan Industries",
+        "round": "Series B",
+        "amount": "€92 million ($100 million)",
+        "investors": [
+          "Ribbit Capital",
+          "Hummingbird",
+          "Plural",
+          "IQ Capital"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Rivan Industries, a British synthetic fuels hardware manufacturer, today announced that it has completed a Series B funding round worth €92 million ($100 million) in order to support their continued expansion as it hires for over 100 roles in the next 12 months and targets 2028 for the opening of its second manufacturing facility.",
+        "confidence": 0.98,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Rivan Industries",
+              "round: Series B",
+              "amount: €92 million ($100 million)",
+              "investor: Ribbit Capital",
+              "investor: Hummingbird",
+              "investor: Plural",
+              "investor: IQ Capital"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Rivan Industries",
+                "verdict": "supported",
+                "reason": "Snippets state Rivan Industries completed the Series B round.",
+                "evidence_quote": "Rivan Industries, a British synthetic fuels hardware manufacturer, today announced that it has completed a Series B funding round worth €92 million ($100 million) in order to support their continued expansion as it hires for over 100 roles in the next 12 months and targets 2028 for the opening of its second manufacturing facility."
+              },
+              {
+                "claim": "round: Series B",
+                "verdict": "supported",
+                "reason": "Snippets state the round completed was Series B.",
+                "evidence_quote": "Rivan Industries, a British synthetic fuels hardware manufacturer, today announced that it has completed a Series B funding round worth €92 million ($100 million) in order to support their continued expansion as it hires for over 100 roles in the next 12 months and targets 2028 for the opening of its second manufacturing facility."
+              },
+              {
+                "claim": "amount: €92 million ($100 million)",
+                "verdict": "supported",
+                "reason": "Snippets state the completed round was worth that amount.",
+                "evidence_quote": "Rivan Industries, a British synthetic fuels hardware manufacturer, today announced that it has completed a Series B funding round worth €92 million ($100 million) in order to support their continued expansion as it hires for over 100 roles in the next 12 months and targets 2028 for the opening of its second manufacturing facility."
+              },
+              {
+                "claim": "investor: Ribbit Capital",
+                "verdict": "supported",
+                "reason": "Snippets state the round was led by Ribbit Capital.",
+                "evidence_quote": "The round was led by Ribbit Capital, with participation from Hummingbird and existing investors Plural and IQ Capital."
+              },
+              {
+                "claim": "investor: Hummingbird",
+                "verdict": "supported",
+                "reason": "Snippets list Hummingbird as participating in the round.",
+                "evidence_quote": "The round was led by Ribbit Capital, with participation from Hummingbird and existing investors Plural and IQ Capital."
+              },
+              {
+                "claim": "investor: Plural",
+                "verdict": "supported",
+                "reason": "Snippets list Plural as an existing investor participating.",
+                "evidence_quote": "The round was led by Ribbit Capital, with participation from Hummingbird and existing investors Plural and IQ Capital."
+              },
+              {
+                "claim": "investor: IQ Capital",
+                "verdict": "supported",
+                "reason": "Snippets list IQ Capital as an existing investor participating.",
+                "evidence_quote": "The round was led by Ribbit Capital, with participation from Hummingbird and existing investors Plural and IQ Capital."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "cbdd75edb03d",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "Trame Labs secures €3.6 million",
+        "summary": "Trame Labs has raised €3.6 million ($4 million) from a syndicate led by SISTAFUND, alongside Passion Capital and Arāya Ventures, to grow engineering and sales teams, extend the product and expand internationally.",
+        "published_at": "2026-12-09T10:34:35Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "EU-Startups"
+        ],
+        "source_urls": [
+          "https://www.eu-startups.com/2026/12/trame-labs-secures-e3-6-million-to-make-ai-powered-finance-reliable-and-auditable"
+        ],
+        "company": "Trame Labs",
+        "round": null,
+        "amount": "€3.6 million ($4 million)",
+        "investors": [
+          "SISTAFUND",
+          "Passion Capital",
+          "Arāya Ventures"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Trame Labs, a French FinTech platform that acts as an autonomous Finance Engineer, has raised €3.6 million ($4 million) to grow the engineering and sales teams, extend the product and its integrations, and expand internationally.",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Trame Labs",
+              "amount: €3.6 million ($4 million)",
+              "investor: SISTAFUND",
+              "investor: Passion Capital",
+              "investor: Arāya Ventures"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Trame Labs",
+                "verdict": "supported",
+                "reason": "Snippets name Trame Labs as the company that raised the round.",
+                "evidence_quote": "Trame Labs, a French FinTech platform that acts as an autonomous Finance Engineer, has raised €3.6 million ($4 million) to grow the engineering and sales teams, extend the product and its integrations, and expand internationally."
+              },
+              {
+                "claim": "amount: €3.6 million ($4 million)",
+                "verdict": "supported",
+                "reason": "Snippets state the raise was €3.6 million ($4 million).",
+                "evidence_quote": "Trame Labs, a French FinTech platform that acts as an autonomous Finance Engineer, has raised €3.6 million ($4 million) to grow the engineering and sales teams, extend the product and its integrations, and expand internationally."
+              },
+              {
+                "claim": "investor: SISTAFUND",
+                "verdict": "supported",
+                "reason": "Snippets state the funding was led by SISTAFUND.",
+                "evidence_quote": "The funding came from an international syndicate led by SISTAFUND, alongside Passion Capital and Arāya Ventures."
+              },
+              {
+                "claim": "investor: Passion Capital",
+                "verdict": "supported",
+                "reason": "Snippets list Passion Capital as part of the syndicate.",
+                "evidence_quote": "The funding came from an international syndicate led by SISTAFUND, alongside Passion Capital and Arāya Ventures."
+              },
+              {
+                "claim": "investor: Arāya Ventures",
+                "verdict": "supported",
+                "reason": "Snippets list Arāya Ventures as part of the syndicate.",
+                "evidence_quote": "The funding came from an international syndicate led by SISTAFUND, alongside Passion Capital and Arāya Ventures."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "03a5b9c4ccd5",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "Burger Index secures €3.6 million Seed funding",
+        "summary": "Burger Index announced a €3.6 million ($4 million) Seed funding round led by Vision Ventures, with participation from Sparking Capital and Optiscape. The funding will support expansion to 53 countries and continued investment in its AI technology and global customer acquisition.",
+        "published_at": "2026-12-09T09:36:18Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "EU-Startups"
+        ],
+        "source_urls": [
+          "https://www.eu-startups.com/2026/12/spains-burger-index-secures-e3-6-million-to-unify-the-worlds-online-food-and-grocery-data"
+        ],
+        "company": "Burger Index",
+        "round": "Seed",
+        "amount": "€3.6 million ($4 million)",
+        "investors": [
+          "Vision Ventures",
+          "Sparking Capital",
+          "Optiscape"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Burger Index, an AI data infrastructure startup based in Madrid, today announced a €3.6 million ($4 million) Seed funding round to build the answer engine for online food and grocery data, enabling businesses to access and query live and historical data from a single database.",
+        "confidence": 0.98,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Burger Index",
+              "round: Seed",
+              "amount: €3.6 million ($4 million)",
+              "investor: Vision Ventures",
+              "investor: Sparking Capital",
+              "investor: Optiscape"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Burger Index",
+                "verdict": "supported",
+                "reason": "Snippets state Burger Index announced the Seed round.",
+                "evidence_quote": "Burger Index, an AI data infrastructure startup based in Madrid, today announced a €3.6 million ($4 million) Seed funding round to build the answer engine for online food and grocery data, enabling businesses to access and query live and historical data from a single database."
+              },
+              {
+                "claim": "round: Seed",
+                "verdict": "supported",
+                "reason": "Snippets explicitly call it a Seed funding round.",
+                "evidence_quote": "Burger Index, an AI data infrastructure startup based in Madrid, today announced a €3.6 million ($4 million) Seed funding round to build the answer engine for online food and grocery data, enabling businesses to access and query live and historical data from a single database."
+              },
+              {
+                "claim": "amount: €3.6 million ($4 million)",
+                "verdict": "supported",
+                "reason": "Snippets state the exact amount raised.",
+                "evidence_quote": "Burger Index, an AI data infrastructure startup based in Madrid, today announced a €3.6 million ($4 million) Seed funding round to build the answer engine for online food and grocery data, enabling businesses to access and query live and historical data from a single database."
+              },
+              {
+                "claim": "investor: Vision Ventures",
+                "verdict": "supported",
+                "reason": "Snippets state Vision Ventures led the round.",
+                "evidence_quote": "The round was led by Vision Ventures, with participation from Sparking Capital and Optiscape."
+              },
+              {
+                "claim": "investor: Sparking Capital",
+                "verdict": "supported",
+                "reason": "Snippets list Sparking Capital as participating.",
+                "evidence_quote": "The round was led by Vision Ventures, with participation from Sparking Capital and Optiscape."
+              },
+              {
+                "claim": "investor: Optiscape",
+                "verdict": "supported",
+                "reason": "Snippets list Optiscape as participating.",
+                "evidence_quote": "The round was led by Vision Ventures, with participation from Sparking Capital and Optiscape."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "605afdfffbb2",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "ContextPath raises $6.5M in first outside funding round",
+        "summary": "ContextPath, a London-based startup founded by two former Meta engineers, has raised $6.5 million in its first outside funding round led by DIG Ventures. The startup makes software to help businesses decide which tasks to automate and keep AI tools up to date as teams change how they work.",
+        "published_at": "2026-12-08T15:00:32Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "Crunchbase News"
+        ],
+        "source_urls": [
+          "https://news.crunchbase.com/ai/contextpath-enterprise-ai-sabir-alizada-majdi-haouech-meta"
+        ],
+        "company": "ContextPath",
+        "round": null,
+        "amount": "$6.5 million",
+        "investors": [
+          "DIG Ventures",
+          "Blissgrowth",
+          "Caucasus Ventures",
+          "Repeat VC",
+          "Thunder Future",
+          "Garib Mehdiyev",
+          "Luke Harries"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "ContextPath, a London-based startup founded by two former Meta engineers who helped build WhatsApp Business Messaging, has raised $6.5 million in its first outside funding round, it tells Crunchbase News exclusively.",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: ContextPath",
+              "amount: $6.5 million",
+              "investor: DIG Ventures",
+              "investor: Blissgrowth",
+              "investor: Caucasus Ventures",
+              "investor: Repeat VC",
+              "investor: Thunder Future",
+              "investor: Garib Mehdiyev",
+              "investor: Luke Harries"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: ContextPath",
+                "verdict": "supported",
+                "reason": "Snippets state ContextPath raised the round.",
+                "evidence_quote": "ContextPath, a London-based startup founded by two former Meta engineers who helped build WhatsApp Business Messaging, has raised $6.5 million in its first outside funding round, it tells Crunchbase News exclusively."
+              },
+              {
+                "claim": "amount: $6.5 million",
+                "verdict": "supported",
+                "reason": "Snippets state the $6.5 million raised amount.",
+                "evidence_quote": "ContextPath, a London-based startup founded by two former Meta engineers who helped build WhatsApp Business Messaging, has raised $6.5 million in its first outside funding round, it tells Crunchbase News exclusively."
+              },
+              {
+                "claim": "investor: DIG Ventures",
+                "verdict": "supported",
+                "reason": "Snippets state DIG Ventures led the financing.",
+                "evidence_quote": "DIG Ventures led the financing."
+              },
+              {
+                "claim": "investor: Blissgrowth",
+                "verdict": "supported",
+                "reason": "Snippets list Blissgrowth as participating in the deal.",
+                "evidence_quote": "Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future also participated in the funding deal, along with angel investors including WeTravel’s Garib Mehdiyev and Luke Harries, head of growth at ElevenLabs."
+              },
+              {
+                "claim": "investor: Caucasus Ventures",
+                "verdict": "supported",
+                "reason": "Snippets list Caucasus Ventures as participating in the deal.",
+                "evidence_quote": "Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future also participated in the funding deal, along with angel investors including WeTravel’s Garib Mehdiyev and Luke Harries, head of growth at ElevenLabs."
+              },
+              {
+                "claim": "investor: Repeat VC",
+                "verdict": "supported",
+                "reason": "Snippets list Repeat VC as participating in the deal.",
+                "evidence_quote": "Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future also participated in the funding deal, along with angel investors including WeTravel’s Garib Mehdiyev and Luke Harries, head of growth at ElevenLabs."
+              },
+              {
+                "claim": "investor: Thunder Future",
+                "verdict": "supported",
+                "reason": "Snippets list Thunder Future as participating in the deal.",
+                "evidence_quote": "Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future also participated in the funding deal, along with angel investors including WeTravel’s Garib Mehdiyev and Luke Harries, head of growth at ElevenLabs."
+              },
+              {
+                "claim": "investor: Garib Mehdiyev",
+                "verdict": "supported",
+                "reason": "Snippets name Garib Mehdiyev as an angel investor in the deal.",
+                "evidence_quote": "Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future also participated in the funding deal, along with angel investors including WeTravel’s Garib Mehdiyev and Luke Harries, head of growth at ElevenLabs."
+              },
+              {
+                "claim": "investor: Luke Harries",
+                "verdict": "supported",
+                "reason": "Snippets name Luke Harries as an angel investor in the deal.",
+                "evidence_quote": "Blissgrowth, Caucasus Ventures, Repeat VC and Thunder Future also participated in the funding deal, along with angel investors including WeTravel’s Garib Mehdiyev and Luke Harries, head of growth at ElevenLabs."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "b173534d3fa2",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "IQM raises €82.5 million through share placement",
+        "summary": "IQM Quantum Computers raised €82.5 million in gross proceeds through a placement of 10.5 million shares, its first offering of shares on Nasdaq Helsinki. The capital will support R&D, manufacturing expansion, and commercial operations.",
+        "published_at": "2026-12-08T08:26:51Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "EU-Startups"
+        ],
+        "source_urls": [
+          "https://www.eu-startups.com/2026/12/espoo-based-iqm-raises-e82-5-million-to-accelerate-its-path-toward-fault-tolerant-quantum-computing"
+        ],
+        "company": "IQM Quantum Computers",
+        "round": null,
+        "amount": "€82.5 million",
+        "investors": [
+          "Ilmarinen Mutual Pension Insurance Company"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "IQM Quantum Computers, a global leader in superconducting quantum computers, announced that it has raised €82.5 million in gross proceeds through a placement of 10.5 million shares, representing approximately 5.5% of the outstanding shares in IQM prior to the placement.",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: IQM Quantum Computers",
+              "amount: €82.5 million",
+              "investor: Ilmarinen Mutual Pension Insurance Company"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: IQM Quantum Computers",
+                "verdict": "supported",
+                "reason": "Snippets name IQM Quantum Computers as the company that raised the funds.",
+                "evidence_quote": "IQM Quantum Computers, a global leader in superconducting quantum computers, announced that it has raised €82.5 million in gross proceeds through a placement of 10.5 million shares, representing approximately 5.5% of the outstanding shares in IQM prior to the placement."
+              },
+              {
+                "claim": "amount: €82.5 million",
+                "verdict": "supported",
+                "reason": "Snippets state the raise was €82.5 million in gross proceeds as done.",
+                "evidence_quote": "IQM Quantum Computers, a global leader in superconducting quantum computers, announced that it has raised €82.5 million in gross proceeds through a placement of 10.5 million shares, representing approximately 5.5% of the outstanding shares in IQM prior to the placement."
+              },
+              {
+                "claim": "investor: Ilmarinen Mutual Pension Insurance Company",
+                "verdict": "supported",
+                "reason": "Snippets state Ilmarinen invested in this offering.",
+                "evidence_quote": "The offering attracted a range of new investors, both local and international, including Ilmarinen Mutual Pension Insurance Company, which invested EUR 55 million."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "b287ad3be5ae",
+        "section": "fundraising",
+        "status": "verified",
+        "headline": "helloBill emerges from stealth with €4.1 million",
+        "summary": "UK AI startup helloBill has emerged from stealth with €4.1 million in funding to launch a personal AI agent for managing household bills. Backers include Haatch Ventures, Side by Side, Wealth Club and Mark Blandford.",
+        "published_at": "2026-12-08T08:00:33Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "EU-Startups"
+        ],
+        "source_urls": [
+          "https://www.eu-startups.com/2026/12/exclusive-uk-startup-hellobill-emerges-from-stealth-with-e4-1-million-to-put-ai-in-charge-of-household-bills"
+        ],
+        "company": "helloBill",
+        "round": null,
+        "amount": "€4.1 million",
+        "investors": [
+          "Haatch Ventures",
+          "Side by Side",
+          "Wealth Club",
+          "Mark Blandford"
+        ],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [],
+        "apply_url": null,
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "UK AI startup helloBill has emerged from stealth today with €4.1 million (£3.5 million) in funding to launch a personal AI agent designed to take on the work of managing household bills",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: helloBill",
+              "amount: €4.1 million",
+              "investor: Haatch Ventures",
+              "investor: Side by Side",
+              "investor: Wealth Club",
+              "investor: Mark Blandford"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: helloBill",
+                "verdict": "supported",
+                "reason": "Snippets state helloBill emerged from stealth with funding.",
+                "evidence_quote": "UK AI startup helloBill has emerged from stealth today with €4.1 million (£3.5 million) in funding to launch a personal AI agent designed to take on the work of managing household bills – integrating with GoCardless’ agentic commerce technology into a consumer-facing service."
+              },
+              {
+                "claim": "amount: €4.1 million",
+                "verdict": "supported",
+                "reason": "Snippets state the funding amount as €4.1 million.",
+                "evidence_quote": "UK AI startup helloBill has emerged from stealth today with €4.1 million (£3.5 million) in funding to launch a personal AI agent designed to take on the work of managing household bills – integrating with GoCardless’ agentic commerce technology into a consumer-facing service."
+              },
+              {
+                "claim": "investor: Haatch Ventures",
+                "verdict": "supported",
+                "reason": "Snippets list Haatch Ventures as a backer.",
+                "evidence_quote": "Backers include Haatch Ventures, Side by Side, Wealth Club and Mark Blandford; founder of online betting company Sportingbet."
+              },
+              {
+                "claim": "investor: Side by Side",
+                "verdict": "supported",
+                "reason": "Snippets list Side by Side as a backer.",
+                "evidence_quote": "Backers include Haatch Ventures, Side by Side, Wealth Club and Mark Blandford; founder of online betting company Sportingbet."
+              },
+              {
+                "claim": "investor: Wealth Club",
+                "verdict": "supported",
+                "reason": "Snippets list Wealth Club as a backer.",
+                "evidence_quote": "Backers include Haatch Ventures, Side by Side, Wealth Club and Mark Blandford; founder of online betting company Sportingbet."
+              },
+              {
+                "claim": "investor: Mark Blandford",
+                "verdict": "supported",
+                "reason": "Snippets list Mark Blandford as a backer.",
+                "evidence_quote": "Backers include Haatch Ventures, Side by Side, Wealth Club and Mark Blandford; founder of online betting company Sportingbet."
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      }
+    ],
+    "talent_moves": [],
+    "hiring": [
+      {
+        "id": "fb6e2c7b5117",
+        "section": "hiring",
+        "status": "verified",
+        "headline": "QuestDB Is Hiring a Core Database Engineer",
+        "summary": "QuestDB (YC S20) is hiring a Core Database Engineer.",
+        "published_at": "2026-12-08T12:02:17Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "HN Jobs"
+        ],
+        "source_urls": [
+          "https://questdb.com/careers/core-database-engineer"
+        ],
+        "company": "QuestDB",
+        "round": null,
+        "amount": null,
+        "investors": [],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [
+          "Core Database Engineer"
+        ],
+        "apply_url": "https://questdb.com/careers/core-database-engineer",
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "QuestDB (YC S20) Is Hiring a Core Database Engineer",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: QuestDB",
+              "notable_role: Core Database Engineer"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: QuestDB",
+                "verdict": "supported",
+                "reason": "Snippet names QuestDB as hiring.",
+                "evidence_quote": "QuestDB (YC S20) Is Hiring a Core Database Engineer"
+              },
+              {
+                "claim": "notable_role: Core Database Engineer",
+                "verdict": "supported",
+                "reason": "Snippet names Core Database Engineer as the role.",
+                "evidence_quote": "QuestDB (YC S20) Is Hiring a Core Database Engineer"
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "d7d4c0467b43",
+        "section": "hiring",
+        "status": "verified",
+        "headline": "Zeit AI hiring a product engineer in London",
+        "summary": "Zeit AI (YC S24) is hiring a product engineer in London.",
+        "published_at": "2026-12-08T07:00:38Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "HN Jobs"
+        ],
+        "source_urls": [
+          "https://jobs.ashbyhq.com/zeit-ai/92c655b7-3369-4a8d-8bff-07c53beda593"
+        ],
+        "company": "Zeit AI",
+        "round": null,
+        "amount": null,
+        "investors": [],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [
+          "product engineer"
+        ],
+        "apply_url": "https://jobs.ashbyhq.com/zeit-ai/92c655b7-3369-4a8d-8bff-07c53beda593",
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Zeit AI (YC S24) is hiring a product engineer (London)",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Zeit AI",
+              "notable_role: product engineer"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Zeit AI",
+                "verdict": "supported",
+                "reason": "Snippet names Zeit AI as the hiring company.",
+                "evidence_quote": "Zeit AI (YC S24) is hiring a product engineer (London)"
+              },
+              {
+                "claim": "notable_role: product engineer",
+                "verdict": "supported",
+                "reason": "Snippet states hiring for product engineer role.",
+                "evidence_quote": "Zeit AI (YC S24) is hiring a product engineer (London)"
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "6abf161bd34c",
+        "section": "hiring",
+        "status": "verified",
+        "headline": "Converge hiring a product engineer in NYC",
+        "summary": "Converge (YC S23) is hiring a product engineer in NYC.",
+        "published_at": "2026-12-07T17:01:25Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "HN Jobs"
+        ],
+        "source_urls": [
+          "https://www.runconverge.com/careers/product-engineer"
+        ],
+        "company": "Converge",
+        "round": null,
+        "amount": null,
+        "investors": [],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [
+          "product engineer"
+        ],
+        "apply_url": "https://www.runconverge.com/careers/product-engineer",
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Converge (YC S23) is hiring a product engineer (NYC)",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Converge",
+              "notable_role: product engineer"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Converge",
+                "verdict": "supported",
+                "reason": "Snippet names Converge as the hiring company.",
+                "evidence_quote": "Converge (YC S23) is hiring a product engineer (NYC)"
+              },
+              {
+                "claim": "notable_role: product engineer",
+                "verdict": "supported",
+                "reason": "Snippet states Converge is hiring a product engineer.",
+                "evidence_quote": "Converge (YC S23) is hiring a product engineer (NYC)"
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "5bd6266881dd",
+        "section": "hiring",
+        "status": "verified",
+        "headline": "Artie Is Hiring Senior/Staff Engineers and Enterprise AES",
+        "summary": "Artie (YC S23) is hiring Senior/Staff Engineers and Enterprise AES.",
+        "published_at": "2026-12-06T17:04:06Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "HN Jobs"
+        ],
+        "source_urls": [
+          "https://artie.com/careers"
+        ],
+        "company": "Artie",
+        "round": null,
+        "amount": null,
+        "investors": [],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [
+          "Senior/Staff Engineers",
+          "Enterprise AES"
+        ],
+        "apply_url": "https://artie.com/careers",
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Artie (YC S23) Is Hiring Senior/Staff Engineers and Enterprise AES",
+        "confidence": 0.95,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Artie",
+              "notable_role: Senior/Staff Engineers",
+              "notable_role: Enterprise AES"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Artie",
+                "verdict": "supported",
+                "reason": "The snippet names Artie as hiring.",
+                "evidence_quote": "Artie (YC S23) Is Hiring Senior/Staff Engineers and Enterprise AES"
+              },
+              {
+                "claim": "notable_role: Senior/Staff Engineers",
+                "verdict": "supported",
+                "reason": "The snippet explicitly lists Senior/Staff Engineers as hiring roles.",
+                "evidence_quote": "Artie (YC S23) Is Hiring Senior/Staff Engineers and Enterprise AES"
+              },
+              {
+                "claim": "notable_role: Enterprise AES",
+                "verdict": "supported",
+                "reason": "The snippet explicitly lists Enterprise AES as hiring roles.",
+                "evidence_quote": "Artie (YC S23) Is Hiring Senior/Staff Engineers and Enterprise AES"
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      },
+      {
+        "id": "becd0a68b7fa",
+        "section": "hiring",
+        "status": "verified",
+        "headline": "Jiga hiring Staff Product Manager",
+        "summary": "Jiga (YC W21) is hiring a Staff Product Manager.",
+        "published_at": "2026-12-03T07:00:05Z",
+        "published_at_is_estimate": false,
+        "source_names": [
+          "HN Jobs"
+        ],
+        "source_urls": [
+          "https://jiga.io/about-us"
+        ],
+        "company": "Jiga",
+        "round": null,
+        "amount": null,
+        "investors": [],
+        "person": null,
+        "previous_role": null,
+        "new_role": null,
+        "stage": null,
+        "notable_roles": [
+          "Staff Product Manager"
+        ],
+        "apply_url": "https://jiga.io/about-us",
+        "what_they_do": null,
+        "why_it_matters": null,
+        "evidence_quote": "Jiga (YC W21) Is Hiring Staff Product Manager to Make Manufacturing Great Again",
+        "confidence": 0.9,
+        "grounding_score": 1.0,
+        "review_reasons": [],
+        "checks": {
+          "code": {
+            "urls_removed": [],
+            "evidence_found": true,
+            "facts_checked": [
+              "company: Jiga",
+              "notable_role: Staff Product Manager"
+            ],
+            "facts_missing": [],
+            "missing_required": [],
+            "grounding_score": 1.0,
+            "reasons": []
+          },
+          "llm": {
+            "model": "muse-spark-1.3-contributor",
+            "verdicts": [
+              {
+                "claim": "company: Jiga",
+                "verdict": "supported",
+                "reason": "The snippet names Jiga as the company hiring.",
+                "evidence_quote": "Jiga (YC W21) Is Hiring Staff Product Manager to Make Manufacturing Great Again"
+              },
+              {
+                "claim": "notable_role: Staff Product Manager",
+                "verdict": "supported",
+                "reason": "The snippet states Jiga is hiring for Staff Product Manager.",
+                "evidence_quote": "Jiga (YC W21) Is Hiring Staff Product Manager to Make Manufacturing Great Again"
+              }
+            ],
+            "flagged_claims": [],
+            "reasons": [],
+            "skipped_reason": null
+          }
+        }
+      }
+    ],
+    "spotlight": []
+  },
+  "run_stats": {
+    "articles_fetched": {
+      "Crunchbase News": 10,
+      "EU-Startups": 10,
+      "HN Jobs": 20
+    },
+    "fetch_errors": {},
+    "articles_after_cleaning": 40,
+    "duplicates_merged": 0,
+    "clusters": 40,
+    "llm_calls": {
+      "extract": 40,
+      "verify": 27
+    },
+    "llm_cache_hits": 0,
+    "llm_usage": {
+      "extract": {
+        "input_tokens": 66721,
+        "cached_input_tokens": 1012,
+        "output_tokens": 12882,
+        "reasoning_tokens": 3193
+      },
+      "verify": {
+        "input_tokens": 20178,
+        "cached_input_tokens": 1988,
+        "output_tokens": 11718,
+        "reasoning_tokens": 3759
+      }
+    },
+    "extraction_failures": 0,
+    "items_extracted": 40,
+    "irrelevant_dropped": 11,
+    "needs_review": 2,
+    "items_published": 13,
+    "prompt_version": "v2",
+    "extractor_model": "muse-ember-1.1",
+    "verify_prompt_version": "v2",
+    "verifier_model": "muse-spark-1.3-contributor",
+    "verify_flags_added": 0,
+    "verify_failures": 0,
+    "estimated_cost_usd": 0.013277,
+    "runtime_seconds": 165.7
+  }
+}

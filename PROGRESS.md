@@ -38,11 +38,13 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - Review round 1 done: 4 major + 5 minor FIXED, 4 REJECTED with reasons. Break-it: removing the one-way rule fails 6 tests.
 
 ## Phase 3 — Digest, API, stats (MUST)
-- [ ] digest.py -> edition.md + edition.json (stable keys, needs-review marker)
-- [ ] storage.py (SQLite), api.py (POST /editions/generate, GET /editions/latest, ?format=md, 404)
-- [ ] stats.py: fetched per source, errors, merged, clusters, extracted, irrelevant, needs_review, published, tokens, cost, runtime
-- [ ] test_api, test_pipeline_offline
-- [ ] examples/edition.md + examples/edition.json from a REAL run
+- [x] digest.py -> edition.md + edition.json (stable keys, needs-review marker) — test_digest (escaping, 4 section keys, UTC id)
+- [x] storage.py (SQLite), api.py (POST /editions/generate, GET /editions/latest, ?format=md, 404) — test_storage, test_api (404/422/502/503)
+- [x] stats.py: fetched per source, errors, merged, clusters, extracted, irrelevant, needs_review, published, tokens, cost, runtime — test_stats
+- [x] test_api, test_pipeline_offline — 739 passed
+- [x] examples/edition.md + examples/edition.json from a REAL run — 2026-12-10, cold LLM cache: 40 fetched, 13 published (8 fundraising, 5 hiring), 67 LLM calls, 86.9k in / 24.6k out tokens, est. $0.013277, 166 s
+- Review round 1 done: 2 major + 9 minor FIXED, 3 REJECTED. Break-it: forcing status "verified" fails 6 tests.
+- Known gap (demo): real feeds today have 0 cross-outlet duplicates, 0 talent moves, 0 multi-source spotlights. Offline demo shows the marked Dotfile needs-review card.
 
 ## Phase 4 — Small evals (SHOULD)
 - [ ] dedup pairs labelled by USER; P/R/F1 threshold sweep

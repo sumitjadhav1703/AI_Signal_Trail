@@ -139,3 +139,5 @@ No blockers. 708 passed; all endpoints checked under uvicorn (404 / 422 / 200 / 
 | m9 | minor | spotlight rule "2+ sources or long text" in CLAUDE.md vs sources only | REJECTED: brief says "rich multi-source stories"; CLAUDE.md line updated to match (long text filtered nothing, Phase 2 M7) |
 | m10 | minor | reduce in total_usage; ESTIMATE comment misplaced; "Z" hard-coded; empty reasons render "_Needs review: _" | FIXED: plain loop; comment moved + price date; generated_at converted to UTC; empty reasons -> "_Needs review_" |
 | m11 | minor | determinism test cannot fail; missing tests (escaping, 0-published not saved, api logging, .env location) | FIXED: new tests for each; determinism test kept (cheap guard against e.g. set ordering) |
+
+Round 1 result: all FIXED rows implemented (739 passed). One stale Phase 2 test (one cap for all items) updated to count verified and flagged against their own caps. Real run for examples/: 0 flagged published (both flagged HN posts older than MAX_AGE_DAYS); offline edition shows the Dotfile card marked. No round 2 needed.
