@@ -61,9 +61,13 @@ def make_item(
     )
 
 
-def make_ranked(item: ExtractedItem, score: float = 1.0) -> RankedItem:
+def make_ranked(item: ExtractedItem, score: float = 1.0, estimate: bool = False) -> RankedItem:
     return RankedItem(
-        item=item, score=score, published_at=PUBLISHED_AT, source_names=["Crunchbase News"]
+        item=item,
+        score=score,
+        published_at=PUBLISHED_AT,
+        published_at_is_estimate=estimate,
+        source_names=["Crunchbase News"],
     )
 
 

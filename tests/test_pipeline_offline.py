@@ -178,6 +178,8 @@ def test_cli_offline_full_run_prints_counts_and_publishes(tmp_path: Path) -> Non
     output = result.output.lower()
     for label in ["extracted", "irrelevant", "needs review", "published", "llm calls", "tokens"]:
         assert label in output, f"missing {label!r} in:\n{result.output}"
+    # Counted before the caps, so it can be larger than the flagged cards in the edition.
+    assert "Needs review (before rank):" in result.output
     # Default --until is "rank": every stage file is written.
     ranked = read_json_list(tmp_path / "05_ranked.json")
     # Fails if offline ranks with the wall clock: once the fixtures are > MAX_AGE_DAYS old,
@@ -316,3 +318,18 @@ def test_cli_until_ground_writes_no_edition_and_no_db(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert not (tmp_path / "out").exists()
     assert not (tmp_path / "e.db").exists()
+
+
+def test_cli_run_that_publishes_nothing_exits_1_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An LLM that knows no cluster: every extraction fails, like a bad key or no network.
+    monkeypatch.setattr(cli, "offline_llm", lambda: FakeLLM({}, None))
+    result = CliRunner().invoke(app, full_run_args(tmp_path))
+
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit)  # a clean exit, not a crash (also code 1)
+    assert "published nothing" in result.output.lower()
+    assert not (tmp_path / "out" / "edition.md").exists()
+    assert not (tmp_path / "out" / "edition.json").exists()
+    assert latest_edition(tmp_path / "e.db") is None

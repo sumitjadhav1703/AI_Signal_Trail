@@ -62,7 +62,7 @@ stdlib sqlite3, pytest, ruff, mypy. Any new dependency needs a one-line reason i
 - amount / company / person / investors must appear in source text -> `grounding_score = found / checked`.
 - needs_review if score low, evidence missing, or confidence low. Flagged items are demoted + marked, never published as fact.
 - Layer 2 verifier can only ADD flags, never clear them. Its own quote must pass the same substring check.
-- Spotlight only for rich stories (2+ sources or long text). edition.json section keys: fundraising, talent_moves, hiring, spotlight
+- Spotlight only for rich MULTI-SOURCE stories (2+ outlets; brief wording). "Long text" was dropped in Phase 2 review: every RSS article passed it. edition.json section keys: fundraising, talent_moves, hiring, spotlight
   (map enum `talent_move` -> key `talent_moves` in digest). `status` is derived from needs_review in the digest.
 
 ## Workflow (every phase)

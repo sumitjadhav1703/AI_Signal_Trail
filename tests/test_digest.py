@@ -1,6 +1,8 @@
 """Tests for newsdigest/digest.py: ranked items -> Edition -> edition.md / edition.json."""
 
 import json
+import re
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -195,6 +197,19 @@ def test_edition_id_mode_and_stats(mode: str) -> None:
     assert edition.run_stats.items_published == 1
 
 
+def test_non_utc_generated_at_gives_a_utc_edition_id_and_date() -> None:
+    india = timezone(timedelta(hours=5, minutes=30))
+    local = datetime(2026, 12, 11, 2, 0, tzinfo=india)  # = 2026-12-10 20:30 UTC
+    result = PipelineResult(stats=RunStats(), ranked=[])
+
+    edition = build_edition(result, local, "live")
+
+    assert edition.edition_id == "20261210T203000Z-live"
+    assert edition.generated_at == datetime(2026, 12, 10, 20, 30, tzinfo=UTC)
+    assert edition.generated_at.utcoffset() == timedelta(0)
+    assert render_markdown(edition).startswith("# Startup News Digest — 2026-12-10")
+
+
 # --- render_markdown -------------------------------------------------------------------------
 
 
@@ -240,6 +255,13 @@ def test_needs_review_line_lists_reasons_only_for_flagged_items() -> None:
     assert FLAG_MARK not in verified_md
 
 
+def test_flagged_item_without_reasons_renders_a_plain_needs_review_line() -> None:
+    item = make_item(needs_review=True, checks=ItemChecks())
+    lines = render_markdown(edition_of([make_ranked(item)])).splitlines()
+    assert "_Needs review_" in lines
+    assert not any("Needs review: " in line for line in lines)
+
+
 def test_key_facts_show_only_stated_values() -> None:
     ranked = verified_ranked(round=None, investors=[], person=None)
     markdown = render_markdown(edition_of([ranked]))
@@ -265,9 +287,69 @@ def test_source_links_use_the_host_without_www() -> None:
     sources = [line for line in markdown.splitlines() if line.startswith("Sources:")]
 
     assert sources == [
-        "Sources: [eu-startups.com](https://www.eu-startups.com/2026/12/acme/), "
-        "[news.crunchbase.com](https://news.crunchbase.com/acme)"
+        "Sources: [eu-startups.com](<https://www.eu-startups.com/2026/12/acme/>), "
+        "[news.crunchbase.com](<https://news.crunchbase.com/acme>)"
     ]
+
+
+@pytest.mark.parametrize(
+    ("url", "label"),
+    [
+        ("https://user:pw@WWW.Example.COM:8080/x", "example.com"),  # no login, port, www., caps
+        ("https://News.Crunchbase.com/a", "news.crunchbase.com"),
+    ],
+)
+def test_source_label_is_the_lowercase_hostname(url: str, label: str) -> None:
+    markdown = render_markdown(edition_of([verified_ranked(source_urls=[url])]))
+    assert f"Sources: [{label}](<{url}>)" in markdown.splitlines()
+
+
+@pytest.mark.parametrize(
+    "url", ["https://example.com/wiki/Acme_(company)", "https://example.com/a b"]
+)
+def test_url_with_parenthesis_or_space_stays_inside_angle_brackets(url: str) -> None:
+    markdown = render_markdown(edition_of([verified_ranked(source_urls=[url])]))
+    assert f"[example.com](<{url}>)" in markdown
+
+
+def test_newlines_in_llm_text_cannot_inject_headings() -> None:
+    ranked = verified_ranked(
+        headline="Acme\n## Injected",
+        summary="Line one.\n\n## Fake\nLine two.",
+        company="Acme\n# Evil",
+    )
+    markdown = render_markdown(edition_of([ranked]))
+    lines = markdown.splitlines()
+
+    assert headline_lines(markdown) == ["### Acme ## Injected"]
+    assert "Line one. ## Fake Line two." in lines
+    assert "- Company: Acme # Evil" in lines
+    assert [line for line in lines if line.startswith("## ")] == SECTION_ORDER
+    assert not any(line.startswith("# ") for line in lines[1:])  # only the title
+
+
+@pytest.mark.parametrize(("apply_is_a_source", "has_apply"), [(True, False), (False, True)])
+def test_apply_bullet_only_when_it_differs_from_the_sources(
+    apply_is_a_source: bool, has_apply: bool
+) -> None:
+    source = "https://news.ycombinator.com/item?id=1"
+    apply = source if apply_is_a_source else "https://jobs.example.com/apply"
+    ranked = verified_ranked(
+        "hn1", section="hiring", source_urls=[source], apply_or_source_url=apply
+    )
+    lines = render_markdown(edition_of([ranked])).splitlines()
+    assert any(line.startswith("- Apply:") for line in lines) is has_apply
+
+
+@pytest.mark.parametrize(("estimate", "shown"), [(True, True), (False, False)])
+def test_estimated_date_is_marked(estimate: bool, shown: bool) -> None:
+    ranked = make_ranked(make_item(), estimate=estimate)
+
+    card = to_edition_item(ranked)
+    markdown = render_markdown(edition_of([ranked]))
+
+    assert card.published_at_is_estimate is estimate
+    assert ("(date estimated)" in markdown) is shown
 
 
 @pytest.mark.parametrize(("mode", "has_banner"), [("offline", True), ("live", False)])
@@ -275,6 +357,29 @@ def test_offline_banner_only_in_offline_mode(mode: str, has_banner: bool) -> Non
     lines = render_markdown(edition_of([], mode=mode)).splitlines()
     assert (OFFLINE_BANNER in lines) is has_banner
     assert ("OFFLINE" in "\n".join(lines)) is has_banner
+
+
+def footer_of(markdown: str) -> str:
+    return markdown[markdown.rindex("\n---\n") :]
+
+
+def test_footer_has_review_count_runtime_and_fetch_errors() -> None:
+    edition = edition_of(
+        [verified_ranked(), flagged_ranked()],
+        runtime_seconds=12.3,
+        fetch_errors={"HN Jobs": "ReadTimeout"},
+    )
+    footer = footer_of(render_markdown(edition))
+
+    assert re.search(r"1 needs? review", footer, re.IGNORECASE), footer
+    assert "runtime" in footer.lower()
+    assert "12.3" in footer
+    assert "HN Jobs" in footer
+
+
+def test_footer_has_no_fetch_error_text_when_all_sources_worked() -> None:
+    footer = footer_of(render_markdown(edition_of([verified_ranked()])))
+    assert "fetch error" not in footer.lower()
 
 
 def test_footer_has_cost_and_both_model_names() -> None:

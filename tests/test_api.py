@@ -1,14 +1,22 @@
 """Tests for newsdigest/api.py: FastAPI endpoints with a temporary SQLite file, offline only."""
 
+import logging
+import sqlite3
+import subprocess
+import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from newsdigest import publish
+from newsdigest import config, publish
 from newsdigest.api import create_app
 from newsdigest.config import Settings
+from newsdigest.fake_llm import FakeLLM
 from newsdigest.models import Edition
+from newsdigest.storage import save_edition
+from tests.phase3_helpers import empty_edition
 
 NO_EDITION = "No edition yet. POST /editions/generate first."
 NO_KEY = "MODEL_API_KEY is not set; use ?offline=true"
@@ -82,8 +90,8 @@ def test_editions_are_kept_in_the_db_file(tmp_path: Path) -> None:
 def test_live_generate_without_key_is_503(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, query: str
 ) -> None:
-    # Run from an empty dir so Settings cannot read the repo's real .env file.
-    monkeypatch.chdir(tmp_path)
+    # An env var beats the .env file, so an empty one hides the repo's real key.
+    monkeypatch.setenv("MODEL_API_KEY", "")
     monkeypatch.setattr(publish, "MetaLLM", no_live_metallm)
     monkeypatch.setattr(publish, "http_get_text", no_network)
     client = TestClient(create_app(tmp_path / "e.db", tmp_path / "debug"))
@@ -93,3 +101,65 @@ def test_live_generate_without_key_is_503(
     assert response.status_code == 503
     assert response.json() == {"detail": NO_KEY}
     assert client.get("/editions/latest").status_code == 404  # nothing was saved
+
+
+def row_count(db_path: Path) -> int:
+    with closing(sqlite3.connect(db_path)) as connection:
+        return connection.execute("SELECT COUNT(*) FROM editions").fetchone()[0]
+
+
+def test_run_that_publishes_nothing_is_502_and_keeps_the_latest_edition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "e.db"
+    client = TestClient(create_app(db_path, tmp_path / "debug"))
+    assert client.post("/editions/generate?offline=true").status_code == 200
+    first_json = client.get("/editions/latest").json()
+    first_md = client.get("/editions/latest?format=md").text
+    # An LLM that knows no cluster: every extraction fails, like a bad key or no network.
+    monkeypatch.setattr(publish, "offline_llm", lambda: FakeLLM({}, None))
+
+    response = client.post("/editions/generate?offline=true")
+
+    assert response.status_code == 502
+    assert response.json()["detail"].startswith("Run published nothing")
+    assert client.get("/editions/latest").json() == first_json
+    assert client.get("/editions/latest?format=md").text == first_md
+    assert first_json["run_stats"]["items_published"] > 0
+    assert row_count(db_path) == 1
+
+
+def test_run_that_publishes_nothing_saves_nothing_on_an_empty_db(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(publish, "offline_llm", lambda: FakeLLM({}, None))
+    assert client.post("/editions/generate?offline=true").status_code == 502
+    assert client.get("/editions/latest").status_code == 404
+
+
+def test_unreadable_stored_row_is_404_not_500(tmp_path: Path) -> None:
+    db_path = tmp_path / "e.db"
+    save_edition(db_path, empty_edition(), "# old")
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("UPDATE editions SET json = '{not json'")
+    client = TestClient(create_app(db_path, tmp_path / "debug"))
+
+    assert client.get("/editions/latest").status_code == 404
+
+
+def test_importing_the_api_turns_on_info_logging() -> None:
+    # A fresh interpreter, like uvicorn: pytest's own log handlers would hide the effect here.
+    code = (
+        "import logging, newsdigest.api; "
+        "root = logging.getLogger(); print(root.getEffectiveLevel(), len(root.handlers))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=config.REPO_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    level, handlers = map(int, result.stdout.split())
+    assert level <= logging.INFO
+    assert handlers >= 1  # without a handler the run summary still goes nowhere

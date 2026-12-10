@@ -43,13 +43,13 @@ def test_markdown_is_rendered(stored: StoredEdition) -> None:
     assert "OFFLINE / FAKE LLM" in stored.markdown
 
 
-def test_seeded_dotfile_error_is_never_published_as_verified(stored: StoredEdition) -> None:
-    # The recorded Dotfile amount was changed to "€15 million"; grounding must flag it.
-    # The per-section cap may cut it, so only "never verified" is required.
-    dotfile = [card for card in all_cards(stored.edition) if card.company == "Dotfile"]
-    assert all(card.status == "needs_review" for card in dotfile)
-    for card in dotfile:
-        assert card.review_reasons
+def test_seeded_dotfile_error_is_published_and_marked_needs_review(stored: StoredEdition) -> None:
+    # The recorded Dotfile amount was changed to "€15 million"; grounding must flag it, and
+    # the demo must SHOW the flag: one flagged card per section survives the caps.
+    [dotfile] = [card for card in all_cards(stored.edition) if card.company == "Dotfile"]
+    assert dotfile.status == "needs_review"
+    assert any("€15 million" in reason for reason in dotfile.review_reasons)
+    assert f"{dotfile.headline} ⚠ needs review" in stored.markdown
 
 
 def test_every_card_status_matches_its_reasons(stored: StoredEdition) -> None:

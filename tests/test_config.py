@@ -1,9 +1,11 @@
 """Tests for newsdigest/config.py. Never reads the real .env (_env_file=None)."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from newsdigest.config import PRICES_PER_MILLION, REQUIRED_FIELDS, SOURCES, Settings
+from newsdigest.config import PRICES_PER_MILLION, REPO_DIR, REQUIRED_FIELDS, SOURCES, Settings
 
 # LLM env vars are removed for every test by the autouse fixture in conftest.py.
 
@@ -68,3 +70,8 @@ def test_prices_per_million_exact() -> None:
         "muse-ember-1.1": {"input": 0.07, "cached_input": 0.002, "output": 0.35},
         "muse-spark-1.3-contributor": {"input": 0.10, "cached_input": 0.002, "output": 0.20},
     }
+
+
+def test_env_file_is_found_from_any_working_directory() -> None:
+    # A relative ".env" would be looked up in the cwd, so uvicorn started elsewhere misses it.
+    assert Path(Settings.model_config["env_file"]) == REPO_DIR / ".env"

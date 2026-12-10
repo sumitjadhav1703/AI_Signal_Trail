@@ -132,3 +132,27 @@ def test_log_run_summary_is_one_info_line_with_published_and_cost(
     message = info[0].getMessage()
     assert "17" in message
     assert "0.123456" in message
+
+
+@pytest.mark.parametrize(
+    ("extractor_model", "verifier_model"),
+    [("fake-llm", "fake-llm"), ("fake-llm", "other-unpriced-model")],
+)
+def test_no_price_message_is_logged_once_per_run(
+    caplog: pytest.LogCaptureFixture, extractor_model: str, verifier_model: str
+) -> None:
+    stats = stats_with(EXTRACT_USAGE, VERIFY_USAGE, extractor_model, verifier_model)
+
+    with caplog.at_level(logging.INFO):
+        estimate_cost_usd(stats)
+
+    messages = [r.getMessage() for r in caplog.records if "No price" in r.getMessage()]
+    assert len(messages) == 1, messages
+    assert extractor_model in messages[0]
+    assert verifier_model in messages[0]
+
+
+def test_priced_models_log_no_price_message(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        estimate_cost_usd(stats_with(EXTRACT_USAGE, VERIFY_USAGE))
+    assert not any("No price" in record.getMessage() for record in caplog.records)

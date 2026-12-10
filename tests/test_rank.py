@@ -14,7 +14,11 @@ SHORT_TEXT = "Acme Robotics raised $20 million in a Series A led by Foo Ventures
 
 
 def make_article(
-    article_id: str, source_name: str, hours_ago: float, text: str = SHORT_TEXT
+    article_id: str,
+    source_name: str,
+    hours_ago: float,
+    text: str = SHORT_TEXT,
+    fallback: bool = False,
 ) -> Article:
     url = f"https://news.example.com/{article_id}"
     return Article(
@@ -23,7 +27,7 @@ def make_article(
         url=url,
         normalized_url=url,
         published_at=NOW - timedelta(hours=hours_ago),
-        published_at_is_fallback=False,
+        published_at_is_fallback=fallback,
         source_name=source_name,
         clean_text=text,
     )
@@ -194,7 +198,7 @@ def test_flagged_item_ranks_after_every_verified_item() -> None:
 
 def test_scores_are_descending_within_verified_then_flagged() -> None:
     ranked = rank(
-        make_story("a", hours_ago=30, review=True),
+        make_story("a", section="talent_move", hours_ago=30, review=True),
         make_story("b", hours_ago=1, sources=3),
         make_story("c", section="hiring", hours_ago=10, score=0.5),
         make_story("d", section="talent_move", hours_ago=5),
@@ -223,15 +227,43 @@ def test_per_section_cap_keeps_best_of_each_section(monkeypatch: pytest.MonkeyPa
     assert sorted(ids(ranked)) == ["f1", "f2", "hire"]
 
 
-def test_per_section_cap_keeps_verified_before_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cap_values() -> None:
+    assert config.PER_SECTION_CAP == 8  # cap 5 hid stories while most slots were empty
+    assert config.FLAGGED_PER_SECTION_CAP == 1
+
+
+def test_section_keeps_its_best_flagged_item_after_the_verified_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(config, "PER_SECTION_CAP", 2)
     ranked = rank(
         make_story("flag1", hours_ago=1, sources=3, review=True),
-        make_story("flag2", hours_ago=1, sources=3, review=True),
+        make_story("flag2", hours_ago=5, sources=3, review=True),  # worse: older
         make_story("ok1", hours_ago=100),
         make_story("ok2", hours_ago=120),
     )
-    assert ids(ranked) == ["ok1", "ok2"]
+    assert ids(ranked) == ["ok1", "ok2", "flag1"]
+
+
+def test_full_section_of_verified_items_still_shows_one_flagged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config, "TOP_N", 100)
+    verified = [make_story(f"ok{n:02}", hours_ago=n) for n in range(config.PER_SECTION_CAP + 2)]
+    ranked = rank(*verified, make_story("flag", hours_ago=1, sources=3, review=True))
+
+    assert len(ranked) == config.PER_SECTION_CAP + config.FLAGGED_PER_SECTION_CAP
+    assert ids(ranked)[-1] == "flag"
+    assert [entry.item.needs_review for entry in ranked[:-1]] == [False] * config.PER_SECTION_CAP
+
+
+def test_flagged_cap_is_per_section() -> None:
+    ranked = rank(
+        make_story("fund_flag", review=True),
+        make_story("hire_flag", section="hiring", review=True),
+        make_story("hire_flag2", section="hiring", hours_ago=10, review=True),
+    )
+    assert sorted(ids(ranked)) == ["fund_flag", "hire_flag"]
 
 
 def test_top_n_caps_the_whole_edition(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -242,6 +274,23 @@ def test_top_n_caps_the_whole_edition(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # --- RankedItem contents ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("fallbacks", "estimate"),
+    [([False], False), ([False, False], False), ([True], True), ([False, True], True)],
+)
+def test_date_is_an_estimate_when_any_article_date_is_a_fallback(
+    fallbacks: list[bool], estimate: bool
+) -> None:
+    item, _ = make_story("est")
+    articles = [
+        make_article(f"e{n}", f"Outlet {n}", hours_ago=n + 1, fallback=fallback)
+        for n, fallback in enumerate(fallbacks)
+    ]
+    cluster = StoryCluster(cluster_id="est", articles=articles, primary_article_id="e0")
+    [ranked] = filter_and_rank([item], {"est": cluster}, NOW)
+    assert ranked.published_at_is_estimate is estimate
 
 
 def test_ranked_item_has_newest_date_and_unique_sources() -> None:

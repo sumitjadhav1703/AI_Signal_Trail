@@ -120,3 +120,22 @@ No blockers. One-way rule: no hole found (mutation-tested: 8 tests catch clearin
 | m9 | minor | missing docstrings (ask_with_one_retry, empty_check, with_llm_check) | FIXED |
 
 Round 1 result: all FIXED rows implemented (648 passed). Verifier answers re-recorded with VERIFY prompt v2: 100/100 supported, NOX Metals false flag gone. Live probe: verifier flags "seeking $20M", an earlier-round investor and swapped roles; passes the correct item. Known limit of the m3 warning (coder note): it compares failures to real calls, so a total outage where every answer was invalid twice (2 calls per failure) prints no WARNING; the failure counter still shows it. Accepted. No round 2 needed.
+
+## Phase 3 — reviewer round 1
+No blockers. 708 passed; all endpoints checked under uvicorn (404 / 422 / 200 / json / text/markdown).
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M1 | major | failed live run (bad key / network down) returns 200 and saves an EMPTY edition as latest | FIXED: a run that publishes 0 items is not saved; API 502 "Run published nothing ...; latest edition unchanged"; CLI exit 1 |
+| M2 | major | flagged items can never be published (sorted last + cap 5) -> demo never shows "⚠ needs review"; test passed trivially | FIXED: FLAGGED_PER_SECTION_CAP=1 (flagged still last, marked); test asserts exactly one Dotfile card, status needs_review; CLI label "Needs review (before rank)" |
+| m1 | minor | API path never logs the run summary | FIXED: logging.basicConfig(INFO) in api.py |
+| m2 | minor | .env read relative to cwd | FIXED: env_file = REPO_DIR / ".env" |
+| m3 | minor | markdown not escaped: newline in headline injects a heading; URLs with ")" or spaces break links; netloc label | FIXED: whitespace collapsed in headline/summary/facts, links as [label](<url>), label from hostname. Raw HTML passthrough -> README note |
+| m4 | minor | "date unknown" fallback flag lost on publish | FIXED: published_at_is_estimate on RankedItem + EditionItem, "(date estimated)" in markdown |
+| m5 | minor | "No price for model" logged twice | FIXED: logged once per run for the set of unpriced models |
+| m6 | minor | stored rows break after a model change (500) | FIXED docstring + README: delete editions.db after a model change; latest_edition logs and returns None on an unreadable row |
+| m7 | minor | offline and live editions share one db; offline id constant | REJECTED: README note (local demo tool) |
+| m8 | minor | cap 5 hides both Crunchbase stories while 11 of 20 slots are empty; Apply bullet duplicates Sources; footer lacks flagged count/runtime/fetch errors | FIXED: PER_SECTION_CAP 8; Apply bullet only when it differs from every source URL; footer adds needs-review count, fetch errors, runtime. Hiring summary = headline: REJECTED (source is a one-line HN title; nothing more to say, not invented) |
+| m9 | minor | spotlight rule "2+ sources or long text" in CLAUDE.md vs sources only | REJECTED: brief says "rich multi-source stories"; CLAUDE.md line updated to match (long text filtered nothing, Phase 2 M7) |
+| m10 | minor | reduce in total_usage; ESTIMATE comment misplaced; "Z" hard-coded; empty reasons render "_Needs review: _" | FIXED: plain loop; comment moved + price date; generated_at converted to UTC; empty reasons -> "_Needs review_" |
+| m11 | minor | determinism test cannot fail; missing tests (escaping, 0-published not saved, api logging, .env location) | FIXED: new tests for each; determinism test kept (cheap guard against e.g. set ordering) |
