@@ -11,11 +11,12 @@ from newsdigest import config
 from newsdigest.grounding import (
     amount_in_text,
     cluster_text,
+    facts_to_check,
     ground_all,
     ground_item,
     normalize_for_match,
 )
-from newsdigest.models import Article, ExtractedItem, StoryCluster
+from newsdigest.models import Article, ExtractedItem, Fact, StoryCluster
 from newsdigest.urls import normalize_url
 
 BASE_TIME = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
@@ -196,8 +197,10 @@ def test_cluster_text_contains_every_title_and_text() -> None:
         ("€3.5M", "Trame secured €3.5 million in seed funding."),
         ("$1.1B", "The startup is now valued at $1.1 billion."),
         ("£1.2m", "It raised £1,200,000 from angels."),
-        ("25 million", "Acme raised $25 million."),  # no symbol from LLM: compare number only
         ("$25M", "After a $10 million seed, Acme now raised $25 million."),
+        # Two amounts from the LLM: fine when the source states BOTH.
+        ("€92 million ($100 million)", "Trame raised €92 million ($100 million) in total."),
+        ("$25M ($25 million)", "Acme raised $25 million."),  # the same amount twice
     ],
 )
 def test_amount_in_text_finds_same_amount_in_other_format(amount: str, text: str) -> None:
@@ -215,6 +218,13 @@ def test_amount_in_text_finds_same_amount_in_other_format(amount: str, text: str
         ("25 million", "Acme raised $20 million."),
         ("$25M", "Acme raised an undisclosed amount."),
         ("$25M", ""),
+        # Every LLM amount must be in the source, not just one of them (invented conversion).
+        ("$25 million (€80 million)", "Acme raised $25 million."),
+        ("$25 million and $99 million", "Acme raised $25 million."),
+        # No currency symbol: the currency cannot be checked, so it is not found.
+        ("25 million", "Acme raised $25 million."),
+        ("25M USD", "Acme raised €25M."),
+        ("undisclosed", "Acme raised an undisclosed amount."),
     ],
 )
 def test_amount_in_text_rejects_different_amount(amount: str, text: str) -> None:
@@ -246,6 +256,22 @@ def test_ground_item_does_not_change_its_input() -> None:
     ground_item(item, ACME_CLUSTER)
     assert item.source_urls == [CB_URL, INVENTED_URL]
     assert item.checks.code is None
+
+
+def test_fact_label_is_field_colon_value() -> None:
+    assert Fact(field="company", value="Acme Robotics").label == "company: Acme Robotics"
+
+
+def test_facts_to_check_returns_fact_objects() -> None:
+    facts = facts_to_check(make_item())
+    assert all(isinstance(fact, Fact) for fact in facts)
+    assert sorted(fact.label for fact in facts) == [
+        "amount: $20M",
+        "company: Acme Robotics",
+        "investor: Bar Capital",
+        "investor: Foo Ventures",
+        "round: Series A",
+    ]
 
 
 def test_only_non_none_facts_are_checked() -> None:
@@ -460,7 +486,7 @@ def test_confidence_at_threshold_is_not_flagged() -> None:
 
 
 def test_nothing_checked_gives_no_score_and_needs_review() -> None:
-    item = make_hiring_item(company=None, stage=None)  # only notable_roles left
+    item = make_hiring_item(company=None, stage=None, notable_roles=[])
     result = grounded(item, HN_CLUSTER)
     assert result.checks.code.facts_checked == []
     assert result.checks.code.grounding_score is None
@@ -483,7 +509,6 @@ ALL_FACTS = {
         ("fundraising", "amount"),
         ("fundraising", "company"),
         ("talent_move", "person"),
-        ("talent_move", "new_role"),
         ("hiring", "company"),
         ("spotlight", "company"),
         ("spotlight", "what_they_do"),
@@ -494,6 +519,14 @@ def test_missing_required_field_needs_review(section: str, missing_field: str) -
     result = grounded(item)
     assert result.checks.code.missing_required == [missing_field]
     assert result.needs_review is True
+
+
+def test_talent_move_requires_only_person() -> None:
+    # "X left Acme" has no new role: that is a valid talent move, not a missing fact.
+    assert list(config.REQUIRED_FIELDS["talent_move"]) == ["person"]
+    result = grounded(make_item(section="talent_move", **{**ALL_FACTS, "new_role": None}))
+    assert result.checks.code.missing_required == []
+    assert result.needs_review is False
 
 
 @pytest.mark.parametrize("section", ["fundraising", "talent_move", "hiring", "spotlight"])
@@ -560,3 +593,159 @@ def test_ground_all_drops_none_and_keeps_order() -> None:
 
 def test_ground_all_empty() -> None:
     assert ground_all([], {}) == []
+
+
+# --- M1: roles, notable roles and amounts in headline / summary are grounded too ----------
+
+TALENT_ARTICLE = make_article(
+    "talent-1",
+    "Acme Robotics names Jane Doe Chief Technology Officer",
+    "Acme Robotics has hired Jane Doe as Chief Technology Officer. "
+    "Doe was previously VP of Engineering at Foo Ventures.",
+    CB_URL,
+    "Crunchbase News",
+)
+TALENT_CLUSTER = StoryCluster(
+    cluster_id="talent", articles=[TALENT_ARTICLE], primary_article_id="talent-1"
+)
+
+
+def make_talent_item(**changes: object) -> ExtractedItem:
+    """A correct talent_move item: both roles are written word for word in the source."""
+    fields: dict[str, object] = {
+        "section": "talent_move",
+        "headline": "Acme Robotics hires Jane Doe as CTO",
+        "summary": "Jane Doe joins Acme Robotics as Chief Technology Officer.",
+        "company": "Acme Robotics",
+        "round": None,
+        "amount": None,
+        "investors": [],
+        "person": "Jane Doe",
+        "previous_role": "VP of Engineering",
+        "new_role": "Chief Technology Officer",
+        "evidence_quote": "Acme Robotics has hired Jane Doe as Chief Technology Officer.",
+    }
+    fields.update(changes)
+    return make_item(cluster=TALENT_CLUSTER, **fields)
+
+
+def test_correct_talent_move_is_not_flagged() -> None:
+    result = grounded(make_talent_item(), TALENT_CLUSTER)
+    code = result.checks.code
+    assert "new_role: Chief Technology Officer" in code.facts_checked
+    assert "previous_role: VP of Engineering" in code.facts_checked
+    assert code.facts_missing == []
+    assert result.needs_review is False
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("new_role", "Chief Robot Officer"), ("previous_role", "CFO at Google")],
+)
+def test_invented_role_is_flagged(field: str, value: str) -> None:
+    result = grounded(make_talent_item(**{field: value}), TALENT_CLUSTER)
+    assert result.needs_review is True
+    assert f"{field}: {value}" in result.checks.code.facts_missing
+
+
+def test_invented_notable_role_is_flagged() -> None:
+    item = make_hiring_item(notable_roles=["Senior Robotics Engineer", "Chief Pilot"])
+    result = grounded(item, HN_CLUSTER)
+    code = result.checks.code
+    assert result.needs_review is True
+    assert "notable_role: Chief Pilot" in code.facts_missing
+    assert "notable_role: Senior Robotics Engineer" not in code.facts_missing
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"headline": "Acme raises $99M"},
+        {"summary": "Acme Robotics raised $99M from SoftBank."},
+        {"summary": "Acme Robotics raised $20M, now valued at $99M."},  # one real, one invented
+    ],
+)
+def test_invented_amount_in_headline_or_summary_is_flagged(changes: dict[str, str]) -> None:
+    result = grounded(make_item(**changes))
+    assert result.needs_review is True
+    assert any("$99M" in reason for reason in result.checks.code.reasons)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"headline": "Acme Robotics lands $20 million"},  # other format, same amount
+        {"summary": "Acme closed a $20,000,000 round."},
+        {"headline": "Acme Robotics raises Series A", "summary": "No amount here."},
+    ],
+)
+def test_real_or_no_amount_in_headline_and_summary_passes(changes: dict[str, str]) -> None:
+    result = grounded(make_item(**changes))
+    assert result.needs_review is False
+    assert result.checks.code.reasons == []
+
+
+# --- M4: facts must match whole words, and be at least MIN_FACT_CHARS long ----------------
+
+WORD_ARTICLE = make_article(
+    "word-1",
+    "Acme announces funding",
+    "The AI robotics startup Acme announced a $20 million Series A "
+    "led by Foo Ventures and Bar Capital.",
+    CB_URL,
+    "Crunchbase News",
+)
+WORD_CLUSTER = StoryCluster(cluster_id="word", articles=[WORD_ARTICLE], primary_article_id="word-1")
+
+
+def word_check(**changes: object) -> list[str]:
+    """facts_missing for a correct item on WORD_CLUSTER with some fields changed."""
+    fields: dict[str, object] = {
+        "company": "Acme",
+        "round": "Series A",
+        "investors": ["Foo Ventures"],
+        "evidence_quote": "Acme announced a $20 million Series A",
+    }
+    item = make_item(cluster=WORD_CLUSTER, **{**fields, **changes})
+    return grounded(item, WORD_CLUSTER).checks.code.facts_missing
+
+
+def test_min_fact_chars_is_two() -> None:
+    assert config.MIN_FACT_CHARS == 2
+
+
+@pytest.mark.parametrize(
+    ("changes", "label"),
+    [
+        ({"person": "Ann"}, "person: Ann"),  # only inside "announced"
+        ({"company": "Acm"}, "company: Acm"),  # only inside "Acme"
+        ({"investors": ["Capita"]}, "investor: Capita"),  # only inside "Capital"
+        ({"round": "A"}, "round: A"),  # "a" is a word in the text, but too short to prove anything
+    ],
+)
+def test_part_of_a_word_or_too_short_is_missing(changes: dict, label: str) -> None:
+    assert label in word_check(**changes)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"investors": ["Capital"]},  # a whole word of "Bar Capital": acceptable
+        {"investors": ["Bar Capital", "Foo Ventures"]},
+        {"company": "AI"},  # two letters, a whole word in the text
+        {"company": "ACME"},
+        {"round": "series a"},
+    ],
+)
+def test_whole_word_facts_are_found(changes: dict) -> None:
+    assert word_check(**changes) == []
+
+
+# --- M5: apply_or_source_url is only kept for hiring --------------------------------------
+
+
+@pytest.mark.parametrize("section", ["fundraising", "talent_move", "spotlight"])
+@pytest.mark.parametrize("apply_url", ["https://evil.example/phish", CB_URL])
+def test_apply_url_is_removed_outside_hiring(section: str, apply_url: str) -> None:
+    item = make_item(section=section, **ALL_FACTS, apply_or_source_url=apply_url)
+    assert grounded(item).apply_or_source_url is None

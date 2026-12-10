@@ -93,9 +93,13 @@ def test_full_run_publishes_only_grounded_relevant_items(
 
 def test_full_run_ranking_order_and_caps(full_run: tuple[PipelineResult, Path]) -> None:
     result, _ = full_run
-    scores = [entry.score for entry in result.ranked]
+    flags = [entry.item.needs_review for entry in result.ranked]
+    verified = [entry.score for entry in result.ranked if not entry.item.needs_review]
+    flagged = [entry.score for entry in result.ranked if entry.item.needs_review]
 
-    assert scores == sorted(scores, reverse=True)
+    assert flags == sorted(flags)  # every verified item before every flagged one
+    assert verified == sorted(verified, reverse=True)
+    assert flagged == sorted(flagged, reverse=True)
     sections = Counter(entry.item.section for entry in result.ranked)
     assert max(sections.values()) <= config.PER_SECTION_CAP
     assert len(result.ranked) <= config.TOP_N

@@ -10,7 +10,7 @@ from openai.types.chat import ChatCompletion
 from newsdigest.extract import extract_all, extract_cluster
 from newsdigest.fake_llm import FakeLLM
 from newsdigest.models import ExtractedItem, ExtractResult, LLMExtraction, LLMUsage, RunStats
-from newsdigest.prompts import SYSTEM_PROMPT, build_user_prompt
+from newsdigest.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_prompt
 from tests.extract_helpers import (
     ScriptedLLM,
     acme_cluster,
@@ -38,7 +38,7 @@ def length_error() -> openai.LengthFinishReasonError:
 def test_valid_answer_becomes_extracted_item() -> None:
     cluster = acme_cluster()
     llm = ScriptedLLM([VALID])
-    item = extract_cluster(cluster, llm)
+    item = extract_cluster(cluster, llm, RunStats())
 
     assert isinstance(item, ExtractedItem)
     assert item.cluster_id == cluster.cluster_id
@@ -54,7 +54,7 @@ def test_irrelevant_answer_is_kept() -> None:
     answer = answer_json(
         section="irrelevant", irrelevant_reason="a weather report", company=None, amount=None
     )
-    item = extract_cluster(acme_cluster(), ScriptedLLM([answer]))
+    item = extract_cluster(acme_cluster(), ScriptedLLM([answer]), RunStats())
     assert item is not None
     assert item.section == "irrelevant"
     assert item.irrelevant_reason == "a weather report"
@@ -75,7 +75,7 @@ def test_invalid_first_answer_is_retried_once_with_the_error(
 ) -> None:
     cluster = acme_cluster()
     llm = ScriptedLLM([first_answer, VALID])
-    item = extract_cluster(cluster, llm)
+    item = extract_cluster(cluster, llm, RunStats())
 
     assert item is not None
     assert item.cluster_id == cluster.cluster_id
@@ -100,7 +100,7 @@ def test_two_invalid_answers_skip_the_cluster(
     cluster = acme_cluster()
     llm = ScriptedLLM(answers)
     with caplog.at_level(logging.WARNING):
-        item = extract_cluster(cluster, llm)
+        item = extract_cluster(cluster, llm, RunStats())
 
     assert item is None
     assert len(llm.calls) == 2  # exactly one retry, no more
@@ -117,7 +117,7 @@ def test_api_error_skips_cluster_without_retry(
     cluster = acme_cluster()
     llm = ScriptedLLM([error, VALID])
     with caplog.at_level(logging.WARNING):
-        item = extract_cluster(cluster, llm)  # must not raise
+        item = extract_cluster(cluster, llm, RunStats())  # must not raise
 
     assert item is None
     assert len(llm.calls) == 1  # only bad answers are retried, not a down API
@@ -129,7 +129,7 @@ def test_api_error_skips_cluster_without_retry(
 
 def test_api_error_on_retry_skips_cluster() -> None:
     llm = ScriptedLLM([answer_json(source_urls=[]), connection_error()])
-    assert extract_cluster(acme_cluster(), llm) is None
+    assert extract_cluster(acme_cluster(), llm, RunStats()) is None
     assert len(llm.calls) == 2
 
 
@@ -194,6 +194,7 @@ def test_extract_all_counts_cache_hits() -> None:
 
     assert len(result.items) == 2
     assert stats.llm_cache_hits == 2
+    assert stats.llm_calls.get("extract", 0) == 0  # a cache hit is not an API call
     assert stats.llm_usage["extract"] == LLMUsage()  # cache hits cost nothing
 
 
@@ -219,3 +220,49 @@ def test_extract_all_empty_input() -> None:
     assert stats.llm_calls.get("extract", 0) == 0
     assert stats.extraction_failures == 0
     assert stats.items_extracted == 0
+
+
+@pytest.mark.parametrize("clusters", [[], [acme_cluster()]])
+def test_extract_all_records_prompt_version(clusters: list) -> None:
+    stats = RunStats()
+    extract_all(clusters, ScriptedLLM([VALID]), stats)
+    assert stats.prompt_version == PROMPT_VERSION
+
+
+def test_extract_cluster_requires_stats() -> None:
+    with pytest.raises(TypeError):
+        extract_cluster(acme_cluster(), ScriptedLLM([VALID]))  # type: ignore[call-arg]
+
+
+def api_key_error() -> openai.AuthenticationError:
+    request = httpx.Request("POST", "https://api.meta.ai/v1/chat/completions")
+    return openai.AuthenticationError(
+        "Incorrect API key provided: sk-secret-1234",
+        response=httpx.Response(401, request=request),
+        body=None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_in_log"),
+    [
+        (RuntimeError("upstream said: key sk-secret-1234 is invalid"), "RuntimeError"),
+        (api_key_error(), "401"),
+    ],
+)
+def test_api_error_log_has_type_and_status_but_not_the_message(
+    error: Exception, expected_in_log: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    cluster = acme_cluster()
+    with caplog.at_level(logging.DEBUG):
+        assert extract_cluster(cluster, ScriptedLLM([error]), RunStats()) is None
+
+    assert cluster.cluster_id in caplog.text
+    assert expected_in_log in caplog.text
+    assert "sk-secret" not in caplog.text  # SDK error text can echo the key
+
+
+def test_refusal_error_skips_cluster_without_retry() -> None:
+    llm = ScriptedLLM([ValueError("model returned no parsed answer (refusal: no)"), VALID])
+    assert extract_cluster(acme_cluster(), llm, RunStats()) is None
+    assert len(llm.calls) == 1

@@ -34,6 +34,59 @@ def test_system_prompt_states_the_rules(phrase: str) -> None:
     assert phrase.lower() in SYSTEM_PROMPT.lower()
 
 
+SECTIONS = ["fundraising", "talent_move", "hiring", "spotlight", "irrelevant"]
+
+
+def section_rule(section: str) -> str:
+    """The prompt text of one section bullet ("- fundraising: ..."), lowercased.
+
+    It ends where the next section bullet or the next blank line starts.
+    """
+    start = SYSTEM_PROMPT.index(f"- {section}:")
+    ends = [SYSTEM_PROMPT.find("\n\n", start)]
+    ends += [SYSTEM_PROMPT.find(f"- {other}:", start + 1) for other in SECTIONS]
+    end = min(index for index in ends if index > start)
+    return SYSTEM_PROMPT[start:end].lower()
+
+
+def test_prompt_version_is_v2() -> None:
+    assert PROMPT_VERSION == "v2"
+
+
+@pytest.mark.parametrize(
+    ("section", "fields"),
+    [
+        ("fundraising", ["company", "round", "amount", "investors"]),
+        ("talent_move", ["person", "previous_role", "new_role"]),
+        ("hiring", ["company", "stage", "notable_roles", "apply_or_source_url"]),
+        ("spotlight", ["company", "what_they_do", "why_it_matters"]),
+    ],
+)
+def test_each_section_names_its_fields(section: str, fields: list[str]) -> None:
+    rule = section_rule(section)
+    for field in fields:
+        assert field in rule
+
+
+@pytest.mark.parametrize("kind", ["roundup", "analysis", "opinion", "sponsored", "event"])
+def test_irrelevant_rule_names_non_story_kinds(kind: str) -> None:
+    assert kind in section_rule("irrelevant")
+
+
+def test_spotlight_requires_two_or_more_sources_only() -> None:
+    assert "2 or more sources" in section_rule("spotlight")
+    assert "long article" not in SYSTEM_PROMPT.lower()  # the old "or a long article" rule
+
+
+@pytest.mark.parametrize("phrase", ["round size", "valuation", "convert"])
+def test_amount_is_round_size_not_valuation_not_converted(phrase: str) -> None:
+    assert phrase in SYSTEM_PROMPT.lower()
+
+
+def test_unknown_lists_are_empty_lists() -> None:
+    assert "[]" in SYSTEM_PROMPT
+
+
 def test_system_prompt_is_static_text() -> None:
     # A constant string (not built per cluster), so the provider can cache it.
     assert isinstance(SYSTEM_PROMPT, str)

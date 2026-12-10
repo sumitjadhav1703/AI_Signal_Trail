@@ -69,3 +69,31 @@ Round-1 fixes confirmed (M1-M6, m1, m2, m8, m11 rerun with reviewer scripts). 27
 | R2-m5 | minor | truly empty feed reported as fetch error | REJECTED: an empty startup-news feed is suspicious enough to surface |
 | R2-m6 | minor | future-date clamp has no clock tolerance | REJECTED: a few-seconds-fast clock only sets the fallback flag; no wrong ranking |
 | R2-fix-check | major | (main agent, verifying the coder) Coder claimed complete-link keeps chain A/C apart in a real run; reproduced the opposite: inside the 40-article fixture run A~C = 0.702 >= 0.70, so A (funding), B, C (CFO hire) merged into ONE cluster | FIXED: regression test `test_chain_a_and_c_stay_apart_inside_a_realistic_run` (RED first), DEDUP_THRESHOLD 0.70 -> 0.75. In-run: merges >= 0.839, apart <= 0.702 |
+
+## Phase 2 — reviewer round 1 (G3+G4 merged)
+No blockers. 497 passed; offline run publishes 12 of 40 clusters. 3 needs_review in 04_grounded, all correct flags (seeded Dotfile amount, 2 junk spotlights).
+
+| ID | Sev | Finding | Resolution |
+|---|---|---|---|
+| M1 | major | headline/summary/new_role/previous_role/stage/notable_roles never grounded (invented $99M in headline, invented role pass at 1.0) | FIXED: roles + notable_roles checked as facts; every money amount in headline+summary must be in source. what_they_do/why_it_matters/stage are free text -> Layer 2 (README limitation) |
+| M2 | major | amount passes if ANY one amount matches ("$25M (€80M)" invented conversion) | FIXED: every LLM amount must be in the source (subset) |
+| M3 | major | no-currency fallback lets wrong currency pass; valuation can pass as round amount | FIXED fallback removed (amount without currency -> not found -> flag). Valuation vs round REJECTED for Layer 1: needs meaning, not string match -> Layer 2 + prompt rule "round size only, not valuation" |
+| M4 | major | substring match without word boundaries ("Ann" in "announced", "Acm") | FIXED: whole-word match on normalized text + MIN_FACT_CHARS |
+| M5 | major | invented apply_or_source_url survives outside hiring | FIXED: nulled for non-hiring sections |
+| M6 | major | prompt: sections lack field mapping, no rule for roundups/analysis/opinion/sponsored/events, amount/round/stage undefined, "left" vs required new_role, lists vs null | FIXED: prompt v2; talent_move requires person only; fixtures re-recorded |
+| M7 | major | spotlight "rich" rule never filters (all RSS >= 1500 chars) | FIXED: spotlight requires 2+ sources (brief: "rich multi-source stories"); SPOTLIGHT_MIN_CHARS deleted |
+| M8 | major | flagged item can outrank verified | FIXED: sort key (needs_review, -score, cluster_id); penalty constant deleted |
+| M9 | major | corrupt cache file skips its cluster forever | FIXED: unreadable/invalid cache file = miss |
+| m1 | minor | cache key ignores schema fields and reasoning effort | FIXED: key includes reasoning effort + full JSON schema |
+| m2 | minor | usage of failed attempts lost; length retry same budget | REJECTED: SDK raises before usage is exposed; documented as cost underestimate on retries |
+| m3 | minor | llm_calls counts cache hits | FIXED: calls = real API calls only |
+| m4 | minor | reasons non-empty while needs_review False | FIXED docstring: reasons = notes; status comes only from needs_review |
+| m5 | minor | false flags (ellipsis quotes, "Inc.", initials, "USD 25 million") | REJECTED: false flags are the safe direction (demoted, not dropped); README limitation |
+| m6 | minor | MIN_CONFIDENCE never triggers on real data | REJECTED: kept as weak signal; README says self-reported confidence is poorly calibrated |
+| m7 | minor | TOP_N never binds | REJECTED: guard if sections/cap change |
+| m8 | minor | PROMPT_VERSION unused | FIXED: recorded in RunStats |
+| m9 | minor | extract_cluster optional stats | FIXED: required |
+| m10 | minor | hiring from title only keeps high confidence | REJECTED: HN title holds company + role verbatim and both are grounded |
+| m11 | minor | api key plain str; raw SDK error logged | FIXED: SecretStr; log error type + status only |
+| m12 | minor | refusal path untested | FIXED: test |
+| m14 | minor | "field: value" strings re-parsed | FIXED: small Fact model |

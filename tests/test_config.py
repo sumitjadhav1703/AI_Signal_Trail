@@ -1,9 +1,9 @@
 """Tests for newsdigest/config.py. Never reads the real .env (_env_file=None)."""
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
-from newsdigest.config import PRICES_PER_MILLION, SOURCES, Settings
+from newsdigest.config import PRICES_PER_MILLION, REQUIRED_FIELDS, SOURCES, Settings
 
 # LLM env vars are removed for every test by the autouse fixture in conftest.py.
 
@@ -11,7 +11,7 @@ from newsdigest.config import PRICES_PER_MILLION, SOURCES, Settings
 def test_settings_defaults() -> None:
     s = Settings(_env_file=None)
     assert s.llm_base_url == "https://api.meta.ai/v1"
-    assert s.model_api_key == ""
+    assert s.model_api_key.get_secret_value() == ""
     assert s.llm_model == "muse-ember-1.1"
     assert s.llm_reasoning_effort == "minimal"
     assert s.verifier_model == "muse-spark-1.3-contributor"
@@ -21,8 +21,20 @@ def test_settings_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MODEL_API_KEY", "test-key")
     monkeypatch.setenv("LLM_MODEL", "muse-ember-1.0")
     s = Settings(_env_file=None)
-    assert s.model_api_key == "test-key"
+    assert s.model_api_key.get_secret_value() == "test-key"
     assert s.llm_model == "muse-ember-1.0"
+
+
+def test_api_key_is_secret_and_hidden_from_repr() -> None:
+    s = Settings(_env_file=None, model_api_key="sk-secret-1234")
+    assert isinstance(s.model_api_key, SecretStr)
+    assert "sk-secret-1234" not in repr(s)
+    assert "sk-secret-1234" not in str(s.model_api_key)
+    assert s.model_api_key.get_secret_value() == "sk-secret-1234"
+
+
+def test_required_fields_talent_move_is_person_only() -> None:
+    assert list(REQUIRED_FIELDS["talent_move"]) == ["person"]
 
 
 def test_sources_two_rss_one_html() -> None:

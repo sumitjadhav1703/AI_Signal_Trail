@@ -127,13 +127,25 @@ def test_future_dated_item_does_not_crash() -> None:
     [
         (1, 100, False),  # one short article: not rich
         (2, 100, True),  # two outlets
-        (1, None, True),  # one long article (SPOTLIGHT_MIN_CHARS)
+        (3, 100, True),
+        (1, 5000, False),  # one long article is still a single source: not rich
     ],
 )
-def test_spotlight_needs_a_rich_story(sources: int, text_chars: int | None, kept: bool) -> None:
-    text = "x" * (text_chars or config.SPOTLIGHT_MIN_CHARS)
-    story = make_story("spot", section="spotlight", sources=sources, text=text)
+def test_spotlight_needs_two_or_more_sources(sources: int, text_chars: int, kept: bool) -> None:
+    story = make_story("spot", section="spotlight", sources=sources, text="x" * text_chars)
     assert len(rank(story)) == (1 if kept else 0)
+
+
+def test_two_articles_from_one_outlet_are_not_rich() -> None:
+    item, _ = make_story("spot", section="spotlight")
+    articles = [make_article("s1", "Outlet A", 1), make_article("s2", "Outlet A", 2)]
+    cluster = StoryCluster(cluster_id="spot", articles=articles, primary_article_id="s1")
+    assert filter_and_rank([item], {"spot": cluster}, NOW) == []
+
+
+@pytest.mark.parametrize("name", ["SPOTLIGHT_MIN_CHARS", "NEEDS_REVIEW_PENALTY"])
+def test_removed_config_constants_are_gone(name: str) -> None:
+    assert not hasattr(config, name)
 
 
 def test_short_single_source_is_fine_for_other_sections() -> None:
@@ -151,7 +163,6 @@ def test_short_single_source_is_fine_for_other_sections() -> None:
         ({"sources": 2}, {"sources": 1}),
         ({"score": 1.0}, {"score": 0.5}),
         ({"score": 0.5}, {"score": None}),
-        ({"review": False}, {"review": True}),
     ],
 )
 def test_better_story_ranks_first(better: dict, worse: dict) -> None:
@@ -165,16 +176,35 @@ def test_needs_review_item_is_demoted_not_dropped() -> None:
     assert ids(ranked) == ["flagged"]
 
 
-def test_scores_are_descending() -> None:
+def test_equal_stories_verified_before_flagged() -> None:
+    # Id "a" would win the tie-break, so only needs_review can put "b" first.
+    assert ids(rank(make_story("a", review=True), make_story("b"))) == ["b", "a"]
+
+
+def test_flagged_item_ranks_after_every_verified_item() -> None:
+    # The flagged story is fresher, has more outlets and a higher raw score: still last.
+    ranked = rank(
+        make_story("flagged", hours_ago=1, sources=3, review=True),
+        make_story("old", hours_ago=100, score=0.5),
+        make_story("hire", section="hiring", hours_ago=150, score=None),
+    )
+    assert ids(ranked) == ["old", "hire", "flagged"]
+    assert ranked[-1].score > ranked[0].score
+
+
+def test_scores_are_descending_within_verified_then_flagged() -> None:
     ranked = rank(
         make_story("a", hours_ago=30, review=True),
         make_story("b", hours_ago=1, sources=3),
         make_story("c", section="hiring", hours_ago=10, score=0.5),
         make_story("d", section="talent_move", hours_ago=5),
+        make_story("e", hours_ago=1, sources=3, review=True),
     )
-    scores = [entry.score for entry in ranked]
-    assert scores == sorted(scores, reverse=True)
-    assert len(ranked) == 4
+    flags = [entry.item.needs_review for entry in ranked]
+    assert flags == [False, False, False, True, True]
+    for group in (ranked[:3], ranked[3:]):
+        scores = [entry.score for entry in group]
+        assert scores == sorted(scores, reverse=True)
 
 
 def test_equal_scores_are_ordered_by_cluster_id() -> None:
@@ -191,6 +221,17 @@ def test_per_section_cap_keeps_best_of_each_section(monkeypatch: pytest.MonkeyPa
     funding = [make_story(f"f{hours}", hours_ago=hours) for hours in range(1, 6)]
     ranked = rank(*funding, make_story("hire", section="hiring", hours_ago=100))
     assert sorted(ids(ranked)) == ["f1", "f2", "hire"]
+
+
+def test_per_section_cap_keeps_verified_before_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "PER_SECTION_CAP", 2)
+    ranked = rank(
+        make_story("flag1", hours_ago=1, sources=3, review=True),
+        make_story("flag2", hours_ago=1, sources=3, review=True),
+        make_story("ok1", hours_ago=100),
+        make_story("ok2", hours_ago=120),
+    )
+    assert ids(ranked) == ["ok1", "ok2"]
 
 
 def test_top_n_caps_the_whole_edition(monkeypatch: pytest.MonkeyPatch) -> None:

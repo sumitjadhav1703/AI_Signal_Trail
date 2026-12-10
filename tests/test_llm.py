@@ -4,18 +4,20 @@ MetaLLM is never allowed to reach the network: every test swaps `llm.client` for
 object shaped like the OpenAI SDK client (client.chat.completions.parse(**kwargs)).
 """
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, create_model
 
 from newsdigest import config
 from newsdigest.config import Settings
+from newsdigest.extract import extract_cluster
 from newsdigest.fake_llm import FakeLLM
 from newsdigest.llm import MetaLLM
-from newsdigest.models import LLMExtraction, LLMUsage
-from tests.extract_helpers import answer_json
+from newsdigest.models import LLMExtraction, LLMUsage, RunStats
+from tests.extract_helpers import acme_cluster, answer_json
 
 SYSTEM = "You extract startup news. Missing facts are null."
 USER = (
@@ -46,13 +48,16 @@ class FakeCompletions:
         self.calls: list[dict] = []
         self.usage = usage
         self.error = error
+        self.refusal: str | None = None  # set it to make the model refuse (parsed is None)
 
     def parse(self, **kwargs: object) -> SimpleNamespace:
         self.calls.append(kwargs)
         if self.error is not None:
             raise self.error
         parsed = LLMExtraction.model_validate_json(answer_json())
-        message = SimpleNamespace(parsed=parsed, refusal=None)
+        if self.refusal is not None:
+            parsed = None
+        message = SimpleNamespace(parsed=parsed, refusal=self.refusal)
         return SimpleNamespace(
             choices=[SimpleNamespace(message=message, finish_reason="stop")], usage=self.usage
         )
@@ -76,6 +81,12 @@ def make_llm(
 def test_empty_api_key_fails_fast(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="MODEL_API_KEY"):
         MetaLLM(Settings(_env_file=None), model="muse-ember-1.1", cache_dir=tmp_path)
+
+
+def test_sdk_client_gets_the_real_key_not_the_masked_one(tmp_path: Path) -> None:
+    # Settings keeps the key as SecretStr; the SDK needs the plain value, never "**********".
+    llm = MetaLLM(make_settings(), model="muse-ember-1.1", cache_dir=tmp_path)
+    assert llm.client.api_key == "test-key-not-real"
 
 
 def test_model_attribute_is_the_given_model(tmp_path: Path) -> None:
@@ -209,6 +220,75 @@ def test_cache_misses_when_any_key_part_differs(
     response = llm.extract_structured(system, user, schema)
     assert len(completions.calls) == 1
     assert response.from_cache is False
+
+
+def test_cache_key_changes_with_reasoning_effort(tmp_path: Path) -> None:
+    warm_llm, _ = make_llm(tmp_path, llm_reasoning_effort="minimal")
+    warm_llm.extract_structured(SYSTEM, USER, LLMExtraction)
+
+    llm, completions = make_llm(tmp_path, llm_reasoning_effort="high")
+    response = llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert len(completions.calls) == 1
+    assert response.from_cache is False
+
+
+def test_cache_key_changes_when_schema_fields_change(tmp_path: Path) -> None:
+    # Same class name, different fields: an old cached answer must not be reused.
+    old_schema = create_model("Answer", headline=(str, ...))
+    new_schema = create_model("Answer", headline=(str, ...), company=(str | None, None))
+    assert old_schema.__name__ == new_schema.__name__
+
+    llm, completions = make_llm(tmp_path)
+    llm.extract_structured(SYSTEM, USER, old_schema)
+    response = llm.extract_structured(SYSTEM, USER, new_schema)
+    assert len(completions.calls) == 2
+    assert response.from_cache is False
+
+
+BAD_CACHE_CONTENTS = [
+    b"",  # empty file
+    b'{"parsed": {"section": "fundr',  # truncated write (run killed mid-write)
+    b'{"parsed": {"section": "fundraising"}, "usage": {}}',  # valid JSON, fails the schema
+    b"[]",  # JSON, but not the cache shape
+    b'{"usage": {}}',  # "parsed" key missing
+    b"\xff\xfe not utf-8",
+]
+
+
+@pytest.mark.parametrize("bad_content", BAD_CACHE_CONTENTS)
+def test_unreadable_cache_file_is_a_miss_and_is_rewritten(
+    tmp_path: Path, bad_content: bytes
+) -> None:
+    llm, completions = make_llm(tmp_path)
+    llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    [cache_file] = list(tmp_path.iterdir())
+    cache_file.write_bytes(bad_content)
+
+    response = llm.extract_structured(SYSTEM, USER, LLMExtraction)  # must not raise
+
+    assert len(completions.calls) == 2  # the broken file did not count as a hit
+    assert response.from_cache is False
+    assert response.parsed.company == "Acme Robotics"
+    rewritten = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert LLMExtraction.model_validate(rewritten["parsed"]) == response.parsed
+    # The repaired file is a normal hit again.
+    assert llm.extract_structured(SYSTEM, USER, LLMExtraction).from_cache is True
+    assert len(completions.calls) == 2
+
+
+def test_refusal_raises_and_is_not_cached(tmp_path: Path) -> None:
+    llm, completions = make_llm(tmp_path)
+    completions.refusal = "I can't help with that."
+    with pytest.raises(ValueError, match="refus"):
+        llm.extract_structured(SYSTEM, USER, LLMExtraction)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_refusal_skips_the_cluster_in_extract(tmp_path: Path) -> None:
+    llm, completions = make_llm(tmp_path)
+    completions.refusal = "I can't help with that."
+    assert extract_cluster(acme_cluster(), llm, RunStats()) is None
+    assert len(completions.calls) == 1  # a refusal is not retried
 
 
 def test_client_error_propagates_and_is_not_cached(tmp_path: Path) -> None:
