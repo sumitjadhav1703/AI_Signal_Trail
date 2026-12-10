@@ -118,3 +118,5 @@ No blockers. One-way rule: no hole found (mutation-tested: 8 tests catch clearin
 | m7 | minor | sentence splitter cuts after "Inc."/"U.S." | REJECTED: low impact (only a shorter snippet); shortcut comment added |
 | m8 | minor | verifier never sees summary; headline may anchor | REJECTED: headline needed so the claim has a meaning (who raised what); summary amounts are checked by Layer 1 |
 | m9 | minor | missing docstrings (ask_with_one_retry, empty_check, with_llm_check) | FIXED |
+
+Round 1 result: all FIXED rows implemented (648 passed). Verifier answers re-recorded with VERIFY prompt v2: 100/100 supported, NOX Metals false flag gone. Live probe: verifier flags "seeking $20M", an earlier-round investor and swapped roles; passes the correct item. Known limit of the m3 warning (coder note): it compares failures to real calls, so a total outage where every answer was invalid twice (2 calls per failure) prints no WARNING; the failure counter still shows it. Accepted. No round 2 needed.

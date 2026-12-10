@@ -42,6 +42,10 @@ def print_stats(stats: RunStats) -> None:
     typer.echo(f"Irrelevant: {stats.irrelevant_dropped}")
     typer.echo(f"Verify flags added: {stats.verify_flags_added}")
     typer.echo(f"Verifier failures: {stats.verify_failures}")
+    verify_calls = stats.llm_calls.get(VERIFY_ROLE, 0)
+    if stats.verify_failures > 0 and stats.verify_failures == verify_calls:
+        # A full outage fails open: every item keeps its Layer 1 status, so say it loudly.
+        typer.echo("WARNING: every verifier call failed; items were not checked by Layer 2")
     typer.echo(f"Needs review: {stats.needs_review}")
     typer.echo(f"Published: {stats.items_published}")
     # Calls and tokens of both roles (extract + verify), then the verifier's share.

@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 def ask_with_one_retry[T: BaseModel](
     llm: StructuredLLM, system: str, user: str, schema: type[T], role: str, stats: RunStats
 ) -> LLMResponse[T]:
+    """Ask once; on an invalid answer ask once more with the error appended."""
     try:
         return ask(llm, system, user, schema, role, stats)
     except (ValidationError, LengthFinishReasonError) as error:

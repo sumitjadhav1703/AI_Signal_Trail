@@ -10,7 +10,7 @@ WHY:    Layer 1 only finds the words ("$20M" is in the text); the verifier catch
 
 import logging
 
-from newsdigest.grounding import quote_found
+from newsdigest.grounding import claim_in_text, normalize_for_match, quote_found
 from newsdigest.llm import StructuredLLM
 from newsdigest.llm_calls import ask_with_one_retry
 from newsdigest.models import (
@@ -22,7 +22,12 @@ from newsdigest.models import (
     Verdict,
     VerifierAnswer,
 )
-from newsdigest.prompts import VERIFY_SYSTEM_PROMPT, build_verify_prompt, verify_claims
+from newsdigest.prompts import (
+    VERIFY_PROMPT_VERSION,
+    VERIFY_SYSTEM_PROMPT,
+    build_verify_prompt,
+    verify_claims,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +44,7 @@ def verify_all(
 ) -> list[ExtractedItem]:
     """Verify every item, keeping order and length (skipped and failed items pass through)."""
     stats.verifier_model = llm.model
+    stats.verify_prompt_version = VERIFY_PROMPT_VERSION
     return [verify_item(item, clusters_by_id[item.cluster_id], llm, stats) for item in items]
 
 
@@ -75,26 +81,35 @@ def skip_reason(item: ExtractedItem) -> str | None:
     """Why calling the verifier is useless for this item; None means call it."""
     if item.section == "irrelevant":
         return "irrelevant item: not published"
+    # Cannot happen after ground_item (it sets checks.code on every relevant item);
+    # kept as a guard for hand-built items, e.g. in tests or a future caller.
     if item.checks.code is None:
         return "no Layer 1 check to build claims from"
     if item.needs_review:
         return "already flagged by Layer 1: the verifier cannot clear a flag"
+    # Cannot happen after ground_item either (no facts -> "no key facts to check" flag above);
+    # same guard for hand-built items.
     if not item.checks.code.facts_checked:
         return "no claims to check"
     return None
 
 
 def empty_check(model: str, skipped_reason: str) -> LLMCheck:
+    """An LLMCheck with no verdicts, for an item the verifier skipped or failed on."""
     return LLMCheck(
         model=model, verdicts=[], flagged_claims=[], reasons=[], skipped_reason=skipped_reason
     )
 
 
-def checked_verdict(verdict: ClaimVerdict, cluster: StoryCluster) -> Verdict:
-    """The verifier cannot invent evidence: "supported" needs a quote Layer 1 also finds."""
-    if verdict.verdict == "supported" and not quote_found(verdict.evidence_quote, cluster):
-        return "unclear"
-    return verdict.verdict
+def checked_verdict(verdict: ClaimVerdict, claim: str, cluster: StoryCluster) -> Verdict:
+    """The verifier cannot invent evidence: "supported" needs a real quote that holds the claim."""
+    if verdict.verdict != "supported":
+        return verdict.verdict
+    quote = verdict.evidence_quote
+    # A real sentence that does not state the claim value ("$25M", "Seed") proves nothing.
+    if quote_found(quote, cluster) and claim_in_text(claim, quote):
+        return "supported"
+    return "unclear"
 
 
 def final_verdicts(
@@ -103,11 +118,14 @@ def final_verdicts(
     """One verdict per claim: the worst one given; a claim with no verdict is unclear."""
     # DATA: list[ClaimVerdict] -> {claim: [checked verdicts]} -> {claim: worst verdict}
     found: dict[str, list[Verdict]] = {claim: [] for claim in claims}
+    # The model may echo a claim in another case or spacing: match on the normalized form.
+    claim_by_key = {normalize_for_match(claim): claim for claim in claims}
     for verdict in verdicts:
-        if verdict.claim not in found:
+        claim = claim_by_key.get(normalize_for_match(verdict.claim))
+        if claim is None:
             logger.info("verifier answered an unknown claim, ignored: %r", verdict.claim)
             continue
-        found[verdict.claim].append(checked_verdict(verdict, cluster))
+        found[claim].append(checked_verdict(verdict, claim, cluster))
     return {
         claim: next((worst for worst in WORST_FIRST if worst in given), "unclear")
         for claim, given in found.items()
@@ -130,6 +148,7 @@ def judge_claims(
 
 
 def with_llm_check(item: ExtractedItem, check: LLMCheck, needs_review: bool) -> ExtractedItem:
+    """A copy of the item with checks.llm and needs_review set; the input is never changed."""
     # DATA: ExtractedItem -> ExtractedItem copy (checks.llm set; checks.code untouched)
     return item.model_copy(
         update={

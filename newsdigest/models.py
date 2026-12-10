@@ -113,6 +113,8 @@ class RunStats(BaseModel):
     needs_review: int = 0
     items_published: int = 0
     prompt_version: str = ""  # which SYSTEM_PROMPT produced the items, to compare runs
+    extractor_model: str = ""  # model that extracted the items, to compare runs
+    verify_prompt_version: str = ""  # which VERIFY_SYSTEM_PROMPT checked the items
     verifier_model: str = ""  # Layer 2 model, shown next to its token usage
     verify_flags_added: int = 0  # items Layer 1 passed and the verifier flagged
     verify_failures: int = 0  # items the verifier could not check (kept at their Layer 1 status)

@@ -11,11 +11,15 @@ WHY:    rules live in constant system prompts (sent first, so the provider can c
 import re
 
 from newsdigest import config
-from newsdigest.grounding import normalize_for_match
+from newsdigest.grounding import claim_in_text
 from newsdigest.models import Article, ExtractedItem, StoryCluster
 
 PROMPT_VERSION = "v2"  # bump when SYSTEM_PROMPT changes, to compare runs
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+")  # ". " / "! " / "? " end a sentence
+VERIFY_PROMPT_VERSION = "v2"  # bump when VERIFY_SYSTEM_PROMPT changes, to compare runs
+# ". " / "! " / "? " end a sentence.
+# shortcut: also splits after "Inc." or "U.S." (the snippet is only shorter); use a real
+# sentence splitter if snippets start losing the deciding words.
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 SYSTEM_PROMPT = """\
 You turn startup news into ONE structured digest item.
@@ -91,19 +95,22 @@ def build_retry_prompt(user: str, error: str) -> str:
 
 VERIFY_SYSTEM_PROMPT = """\
 You check claims from a startup news digest item against snippets of its source articles.
-The user message gives the item's SECTION and HEADLINE, a CLAIMS list ("field: value")
-and SNIPPETS: sentences copied from the source articles.
+The user message gives the SOURCES (the outlets the snippets come from), the item's SECTION
+and HEADLINE, a CLAIMS list ("field: value") and SNIPPETS: sentences copied from the sources.
 
 A claim means what the section says happened, not just that the words appear:
 - fundraising: the company RAISED this round and amount from these investors.
-- talent_move: the person JOINED, LEFT or MOVED to this role at this company.
-- hiring: the company IS HIRING for this role now.
+- talent_move: the person JOINED, LEFT or MOVED roles at this company.
+  previous_role is the person's role BEFORE this move: supported if the snippets say they
+  held it. new_role is the person's role AFTER this move.
+- hiring: the company IS HIRING for this role now. A post on a job board (for example
+  HN Jobs) that names a role at a company means the company is hiring for that role.
 - spotlight: the company is this startup and does what the item says.
 
 For every claim give one verdict:
 - supported: the snippets state it as done, for THIS company, in THIS event.
 - unsupported: the snippets say something different. Planned, sought, rumoured or expected
-  facts, an earlier round, a previous role, or a fact about another company are unsupported.
+  facts, an earlier round, or a fact about another company are unsupported.
   Example: "Acme is seeking $20M" does NOT support "amount: $20M" for a fundraising item.
 - unclear: the snippets do not settle it either way.
 
@@ -132,25 +139,36 @@ def source_sentences(cluster: StoryCluster) -> list[str]:
 
 
 def source_snippets(item: ExtractedItem, cluster: StoryCluster) -> list[str]:
-    """Source sentences that mention any claim value, first ones kept, each once."""
-    # Labels are written as "field: value" (models.Fact.label), so the value follows ": ".
-    values = [normalize_for_match(claim.partition(": ")[2]) for claim in verify_claims(item)]
-    matching = [
-        sentence
-        for sentence in source_sentences(cluster)
-        if any(value in normalize_for_match(sentence) for value in values)
-    ]
-    unique = list(dict.fromkeys(matching))  # dict keeps first-seen order
-    return unique[: config.VERIFY_MAX_SNIPPETS]
+    """Source sentences that state a claim value, each once, capped, in source order.
+
+    Each claim's first sentence is picked before the cap is filled, so many sentences about
+    one claim never push out the sentence that decides another claim.
+    """
+    claims = verify_claims(item)
+    sentences = list(dict.fromkeys(source_sentences(cluster)))  # each once, first-seen order
+    matching = [s for s in sentences if any(claim_in_text(claim, s) for claim in claims)]
+    # DATA: matching sentences -> priority order: each claim's first sentence, then the rest
+    picked: list[str] = []
+    for claim in claims:
+        first = next((s for s in matching if claim_in_text(claim, s)), None)
+        if first is not None and first not in picked:
+            picked.append(first)
+    for sentence in matching:
+        if sentence not in picked:
+            picked.append(sentence)
+    kept = picked[: config.VERIFY_MAX_SNIPPETS]
+    return [sentence for sentence in matching if sentence in kept]
 
 
 def build_verify_prompt(item: ExtractedItem, cluster: StoryCluster) -> str:
-    """STORY URL first (the offline replay key), then section, headline, claims and snippets."""
+    """STORY URL first (the offline replay key), then sources, item facts and snippets."""
     # DATA: item + cluster -> one text block; only snippets, never the whole article text
+    sources = ", ".join(dict.fromkeys(article.source_name for article in cluster.articles))
     claims = "\n".join(f"- {claim}" for claim in verify_claims(item))
     snippets = "\n".join(f"- {snippet}" for snippet in source_snippets(item, cluster))
     return (
         f"STORY: {cluster.primary_article().normalized_url}\n"
+        f"SOURCES: {sources}\n"
         f"SECTION: {item.section}\n"
         f"HEADLINE: {item.headline}\n\n"
         f"CLAIMS:\n{claims}\n\n"

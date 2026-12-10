@@ -26,7 +26,6 @@ from newsdigest.models import LLMExtraction, RunStats, StoryCluster, VerifierAns
 from newsdigest.pipeline import ingest
 from newsdigest.verify_llm import verify_item
 
-logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("record")
 
 
@@ -80,6 +79,7 @@ def record_verifier(settings: Settings, clusters: list[StoryCluster]) -> None:
 
 
 def main(verifier_only: bool = False) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     settings = Settings()
     clusters = fixture_clusters()
     if not verifier_only:

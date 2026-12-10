@@ -47,15 +47,20 @@ def phrase_in_sources(phrase: str, cluster: StoryCluster) -> bool:
     return any(needle in text for text in source_texts(cluster))
 
 
-def words_in_sources(value: str, cluster: StoryCluster) -> bool:
-    """The value appears as whole words in one title or text ("Ann" is not in "announced")."""
+def words_in_text(value: str, text: str) -> bool:
+    """The value appears as whole words in the text ("Ann" is not in "announced")."""
     needle = normalize_for_match(value)
     if len(needle) < config.MIN_FACT_CHARS:
         return False
     # (?<!\w) and (?!\w): no letter or digit right before or after the value.
     # Unlike \b, this also works when the value starts or ends with "(" or ".".
     pattern = re.compile(rf"(?<!\w){re.escape(needle)}(?!\w)")
-    return any(pattern.search(text) for text in source_texts(cluster))
+    return pattern.search(normalize_for_match(text)) is not None
+
+
+def words_in_sources(value: str, cluster: StoryCluster) -> bool:
+    """The value appears as whole words in one title or text of the cluster."""
+    return any(words_in_text(value, text) for text in source_texts(cluster))
 
 
 def amount_in_text(amount: str, text: str) -> bool:
@@ -65,6 +70,15 @@ def amount_in_text(amount: str, text: str) -> bool:
     # No currency symbol ("25 million") gives no amounts: the currency cannot be checked.
     # Every amount must be in the text, so an invented conversion "(€80M)" is caught.
     return bool(llm_amounts) and llm_amounts <= money_amounts(text)
+
+
+def claim_in_text(claim: str, text: str) -> bool:
+    """The text states the value of a Layer 1 claim ("amount: $25M", "company: Acme")."""
+    # Claims are Fact labels "field: value" (models.Fact.label), so the value follows ": ".
+    field, _, value = claim.partition(": ")
+    if field == "amount":
+        return amount_in_text(value, text)
+    return words_in_text(value, text)
 
 
 def cluster_url_or_none(url: str | None, cluster: StoryCluster) -> str | None:

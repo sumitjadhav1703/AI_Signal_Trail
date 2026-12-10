@@ -32,7 +32,10 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - Known gap: real feeds had 0 talent_move and 0 multi-source stories -> Talent + Spotlight empty on fixtures (unit tests cover them).
 
 ## Phase 2b — Layer 2 verifier (SHOULD)
-- [ ] verify_llm.py, different model, one-way flags, quote substring check, mocked tests, debug/04b
+- [x] verify_llm.py, different model, one-way flags, quote substring check, mocked tests, debug/04b — tests/test_verify.py, test_verifier_never_clears_a_layer1_flag, test_cli_until_verify_stops_before_rank
+- Evidence: 648 passed. Real verifier answers recorded (26 calls, spark-contributor, prompt v2): 100/100 claims supported on real data, 0 false flags.
+- Live probe (not in tests): verifier caught "seeking" vs raised, earlier-round investor, swapped previous/new role; passed the correct talent item. Layer 1 passes all 3.
+- Review round 1 done: 4 major + 5 minor FIXED, 4 REJECTED with reasons. Break-it: removing the one-way rule fails 6 tests.
 
 ## Phase 3 — Digest, API, stats (MUST)
 - [ ] digest.py -> edition.md + edition.json (stable keys, needs-review marker)
@@ -46,6 +49,7 @@ Tick a box only with evidence (test name, command, or file). Reviewer reports an
 - [ ] seeded-error catch rate (code only / LLM only / both) + false-flag rate
 
 ## Phase 5 — Polish (MUST)
+- [ ] README: verifier is fail-open (a verifier failure keeps the Layer 1 status; counted + CLI WARNING when every call fails); cost excludes tokens of invalid answers
 - [ ] README: overview + data flow, setup, .env, --offline, dedup + trade-off, two-layer check + limits, schema, curl examples, stats example, limitations, future work, dependency reasons, why OpenAI SDK not LangChain
 - [ ] ruff + mypy clean, pytest green with no keys
 - [ ] secrets scan of git history

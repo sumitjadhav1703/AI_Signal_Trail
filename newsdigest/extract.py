@@ -27,6 +27,7 @@ EXTRACT_ROLE = "extract"  # key in RunStats.llm_calls / llm_usage
 def extract_all(clusters: list[StoryCluster], llm: StructuredLLM, stats: RunStats) -> ExtractResult:
     """Extract every cluster; failed clusters are listed, never raised."""
     stats.prompt_version = PROMPT_VERSION
+    stats.extractor_model = llm.model
     items: list[ExtractedItem] = []
     failed_cluster_ids: list[str] = []
     for cluster in clusters:
