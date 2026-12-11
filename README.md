@@ -1,12 +1,48 @@
-# Startup News Digest Pipeline
+# AI Signal Trail: Startup News Digest Pipeline
 
-Collects tech/startup news from 3 sources, merges duplicate stories, extracts structured items with an LLM, checks
-every fact against the source text (code first, then a second LLM), ranks the items, and publishes a weekly-style
-digest as `edition.md` + `edition.json`, served by a small FastAPI app backed by SQLite.
+[![Demo video](https://img.shields.io/badge/demo-watch%20on%20YouTube-red?logo=youtube)](https://www.youtube.com/watch?v=CMIpzhWbazY)
+![Python 3.13](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-1003%20passing%2C%20offline-brightgreen)
+![Lint and types](https://img.shields.io/badge/ruff%20%2B%20mypy-clean-brightgreen)
 
-- Sample output from a real run: [examples/edition.md](examples/edition.md), [examples/edition.json](examples/edition.json)
-- Eval report (dedup P/R/F1, seeded-error catch rates): [evals/report.md](evals/report.md)
-- Design decisions + API smoke test: [docs/decisions.md](docs/decisions.md); review log: [docs/review_log.md](docs/review_log.md)
+Collects startup news from three sources, merges duplicate stories, extracts structured items with an LLM, checks
+every fact against the source text (plain code first, then a second LLM), ranks the items, and publishes a digest
+as `edition.md` and `edition.json`. A small FastAPI app backed by SQLite serves the editions.
+
+**Demo video (4:54):** https://www.youtube.com/watch?v=CMIpzhWbazY: a full run, deduplication, both fact-check
+layers, the API and the tests. The terminal parts are screen recordings of the project running locally.
+
+| Look at | Where |
+|---|---|
+| Sample output from a real (live) run | [examples/edition.md](examples/edition.md), [examples/edition.json](examples/edition.json) |
+| Evaluation: dedup P/R/F1 sweep, seeded-error catch rates | [evals/report.md](evals/report.md) |
+| Tests (all offline, no API key) | [tests/](tests/) |
+| Design decisions and API smoke test | [docs/decisions.md](docs/decisions.md) |
+| Review findings, each FIXED or REJECTED with a reason | [docs/review_log.md](docs/review_log.md) |
+
+**At a glance (live run in `examples/`):** 40 articles fetched, 40 story clusters, 11 judged irrelevant, 2 flagged
+by the fact checks (neither is in the published 13). 67 model calls (40 extract, 27 verify), estimated cost $0.0133,
+runtime 166 s.
+
+## Contents
+
+- [Data flow](#data-flow)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [API](#api)
+- [Tests, lint and evals](#tests-lint-and-evals)
+- [Sources](#sources)
+- [How deduplication works](#how-deduplication-works)
+- [Extraction (LLM)](#extraction-llm)
+- [Two-layer fact check (anti-hallucination)](#two-layer-fact-check-anti-hallucination)
+- [Filter and rank](#filter-and-rank)
+- [Output](#output)
+- [Project layout](#project-layout)
+- [Dependencies](#dependencies-why-each)
+- [Troubleshooting](#troubleshooting)
+- [How it was built](#how-it-was-built)
+- [Known limitations](#known-limitations)
+- [Future improvements](#future-improvements)
 
 ## Data flow
 
@@ -35,9 +71,11 @@ The pipeline is one plain function (`newsdigest/pipeline.py: run_pipeline`). Eve
 
 ## Quick start
 
-Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.13 and [uv](https://docs.astral.sh/uv/). No API key is needed for the offline mode, the tests or
+the evals without the verifier.
 
 ```bash
+git clone https://github.com/sumitjadhav1703/AI_Signal_Trail.git && cd AI_Signal_Trail
 uv venv -p 3.13 && source .venv/bin/activate && uv pip install -r requirements-dev.txt
 ```
 
@@ -64,10 +102,32 @@ Published: 13
 ...
 ```
 
-`--until dedup|extract|ground|verify|rank` stops after a stage. `debug/02_clusters.json` shows the clusters (today's
-feeds merge 0 stories); the pair scores, merges and near-misses are in the per-pair table of `evals/report.md`.
+The edition is written to `output/edition.md` and `output/edition.json` and saved to `editions.db`. Every stage's
+output is in `debug/`.
 
-**Live:** copy `.env.example` to `.env` and set `MODEL_API_KEY` (Meta Model API key). Never commit `.env`.
+| CLI option | Default | Meaning |
+|---|---|---|
+| `--offline` / `--online` | online | read saved fixtures and replay recorded answers, or fetch and call the models |
+| `--until dedup\|extract\|ground\|verify\|rank` | `rank` | stop after this stage (writes `debug/` up to it) |
+| `--out-dir PATH` | `output/` | where `edition.md` and `edition.json` go |
+| `--debug-dir PATH` | `debug/` | where the per-stage JSON goes |
+| `--db PATH` | `editions.db` | SQLite file the edition is saved to |
+
+`debug/02_clusters.json` shows the clusters (today's feeds merge 0 stories); the pair scores, merges and near-misses
+are in the per-pair table of `evals/report.md`.
+
+**Live run:**
+
+```bash
+cp .env.example .env    # then set MODEL_API_KEY; never commit .env
+python -m newsdigest.cli run                    # writes output/edition.md|json, saves to editions.db
+python -m newsdigest.cli run --out-dir examples # how examples/ was made
+```
+
+## Configuration
+
+All settings come from environment variables or `.env` (see `.env.example`). Tunable numbers (thresholds, caps,
+weights, prices) are constants in `newsdigest/config.py`.
 
 | Variable | Meaning |
 |---|---|
@@ -77,12 +137,7 @@ feeds merge 0 stories); the pair scores, merges and near-misses are in the per-p
 | `LLM_REASONING_EFFORT` | `minimal` (cheapest; extraction needs no long reasoning) |
 | `VERIFIER_MODEL` | Layer 2 verifier, must differ from the extractor: `muse-spark-1.3-contributor` |
 
-```bash
-python -m newsdigest.cli run                    # writes output/edition.md|json, saves to editions.db
-python -m newsdigest.cli run --out-dir examples # how examples/ was made
-```
-
-**API:**
+## API
 
 ```bash
 uvicorn newsdigest.api:app --reload
@@ -97,11 +152,15 @@ curl 'localhost:8000/editions/latest?format=md'                # edition.md
 | `GET /editions/latest[?format=md]` | the newest saved edition (JSON by default) |
 | `GET /health` | `{"status": "ok"}` |
 
-Errors: `404` no edition yet; `422` bad parameter; `503` live run without a key (checked before any work);
-`502` the run published 0 items (bad key / no network): it is **not saved**, so a good edition is never replaced by an
+Errors: `404` no edition yet; `409` a run is already in progress; `422` bad parameter; `503` live run without a key
+(checked before any work); `502` the run published 0 items (bad key / no network): it is **not saved**, so a good edition is never replaced by an
 empty one. The CLI exits 1 in the same case.
 
-**Tests and checks** (offline, no keys: `conftest.py` blanks `MODEL_API_KEY` for every test):
+Interactive docs (Swagger UI) are at `http://localhost:8000/docs` while the server runs.
+
+## Tests, lint and evals
+
+Offline, no keys: `conftest.py` blanks `MODEL_API_KEY` for every test.
 
 ```bash
 pytest -q                                            # 1003 tests
@@ -308,6 +367,18 @@ tunable numbers in `config.py`.
 | pytest, ruff, mypy | tests, lint/format, types (dev only) |
 
 SQLite is the standard-library `sqlite3`.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `503` from `POST /editions/generate` | no `MODEL_API_KEY` for a live run: set it in `.env`, or use `?offline=true` |
+| `409` from `POST /editions/generate` | a run is already in progress: wait for it to finish |
+| `502`, or the CLI exits 1 with "Run published nothing" | the live run produced nothing (bad key, no network, every source blocked). The previous edition is kept |
+| a source is missing from the edition | see `fetch_errors` in the run stats: the site was down, or `robots.txt` refused (e.g. a `403`). Other sources still publish |
+| `404` from `GET /editions/latest` | no edition saved yet: run the CLI or `POST /editions/generate` first |
+| results did not change after editing the prompt or model | answers are cached in `.cache/llm/`: delete it |
+| `WARNING: every verifier call failed` | the verifier model is unreachable; items keep their Layer 1 status (fail-open) |
 
 ## How it was built
 
