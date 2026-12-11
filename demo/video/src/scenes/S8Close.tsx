@@ -1,10 +1,10 @@
 // Scene 8: tests, honest limits (README "Limitations"), next steps, end card.
-// pytest line is the real output in demo/data/pytest.txt; pair 4 score 0.39 is from evals/report.md.
+// pytest is recorded for real (demo/tapes/tests.tape); pair 4 score 0.39 is from evals/report.md.
 import React from "react";
 import { AbsoluteFill } from "remotion";
 import { C, MONO, SANS } from "../theme";
 import { Cue } from "../timing";
-import { Label, Kicker, Reveal, Terminal, Window } from "../ui";
+import { Label, Kicker, Recording, Reveal, Window } from "../ui";
 
 const Item: React.FC<{ at: number; title: string; detail: string }> = ({ at, title, detail }) => (
   <Reveal at={at} rise={10} style={{ marginTop: 26 }}>
@@ -14,14 +14,12 @@ const Item: React.FC<{ at: number; title: string; detail: string }> = ({ at, tit
 );
 
 export const S8Close: React.FC<{ cue: Cue }> = ({ cue }) => {
-  const cmd = { text: "pytest -q", at: 8 };
   const endAt = cue(5);
   return (
     <AbsoluteFill>
       <Window from={0} to={endAt}>
         <Kicker n={8} title="Tests and limits" />
-        <Terminal fontSize={24} title="tests · offline, no API key" style={{ left: 120, top: 190, width: 760, height: 170 }}
-          lines={[{ ...cmd, typed: true }, { text: "1003 passed, 2 warnings in 15.74s", at: cmd.at + 24 }]} />
+        <Recording clip="tests" title="tests · offline, no API key" style={{ left: 120, top: 190, width: 760, height: 340 }} />
         <div style={{ position: "absolute", left: 980, top: 190, width: 820 }}>
           <Reveal at={cue(1)} rise={0}><Label>limits</Label></Reveal>
           <Item at={cue(1)} title="Deduplication is word-based"
@@ -30,7 +28,7 @@ export const S8Close: React.FC<{ cue: Cue }> = ({ cue }) => {
           <Item at={cue(3)} title="Summary-only names are not checked"
             detail="Layer 1 checks the card's fact fields, the quote and every amount." />
         </div>
-        <div style={{ position: "absolute", left: 120, top: 470, width: 760 }}>
+        <div style={{ position: "absolute", left: 120, top: 580, width: 760 }}>
           <Reveal at={cue(4)} rise={0}><Label>next</Label></Reveal>
           <Item at={cue(4, "embeddings")} title="Embeddings for deduplication" detail="Catch same-story pairs with different wording." />
           <Item at={cue(4, "larger")} title="A larger, human-labelled test set" detail="With 5 true pairs, one miss moves recall by 0.2." />

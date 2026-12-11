@@ -1,32 +1,11 @@
-// Scene 3: one end-to-end run. Terminal text is the real output in demo/data/offline_run.txt
-// (repo path prefix trimmed). The live-run card uses examples/edition.json run_stats.
+// Scene 3: one end-to-end run, recorded for real (demo/tapes/run.tape; same output as demo/data/offline_run.txt).
+// The live-run card uses examples/edition.json run_stats.
 import React from "react";
 import { AbsoluteFill } from "remotion";
 import { C, MONO, SANS } from "../theme";
 import { Cue } from "../timing";
-import { Kicker, Label, Panel, Reveal, Terminal, typedEnd } from "../ui";
+import { Kicker, Label, Panel, Recording, Reveal } from "../ui";
 
-const OUTPUT = [
-  "OFFLINE / FAKE LLM",
-  "Fetched Crunchbase News: 10 articles",
-  "Fetched EU-Startups: 10 articles",
-  "Fetched HN Jobs: 20 articles",
-  "Duplicates merged: 0",
-  "Clusters: 40",
-  "Extracted: 40",
-  "Irrelevant: 11",
-  "Verify flags added: 0",
-  "Verifier failures: 0",
-  "Needs review (before rank): 3",
-  "Published: 13",
-  "LLM calls: 66 (cache hits: 0)",
-  "Tokens in/out: 6600 / 3300",
-  "Verifier fake-verifier: 26 calls, tokens in/out 2600 / 1300",
-  "Estimated cost USD: 0.000000",
-  "Runtime seconds: 0.3",
-  "Edition: output/edition.md, output/edition.json (saved to editions.db)",
-  "Debug files: debug",
-];
 const DEBUG_FILES = [
   "01_articles.json",
   "02_clusters.json",
@@ -44,24 +23,12 @@ const LIVE = [
 ];
 
 export const S3Run: React.FC<{ cue: Cue }> = ({ cue }) => {
-  const command = { text: "python -m newsdigest.cli run --offline", at: 14 };
-  const outAt = typedEnd(command) + 8;
-  const offlineAt = cue(1, "saved copies");
   const debugAt = cue(2, "debug folder");
   const liveAt = cue(3, "live run");
-  const lines = [
-    { ...command, typed: true },
-    ...OUTPUT.map((text, i) => ({
-      text,
-      at: outAt,
-      dim: i > 0 && !text.startsWith("Debug"),
-      hiAt: i === 0 ? offlineAt : text.startsWith("Debug") ? debugAt : undefined,
-    })),
-  ];
   return (
     <AbsoluteFill>
       <Kicker n={3} title="One end-to-end run" />
-      <Terminal lines={lines} fontSize={21} style={{ left: 120, top: 190, width: 1060, height: 724 }} />
+      <Recording clip="run" title="bash · repo root" style={{ left: 120, top: 190, width: 1060, height: 724 }} />
 
       <Reveal at={debugAt} rise={10}>
         <Panel style={{ left: 1230, top: 190, width: 570, boxSizing: "border-box" }}>

@@ -1,29 +1,11 @@
-// Scene 7: the API. Responses are the real ones in demo/data/api_generate.json and api_latest_md.txt
-// (server run on port 8765); the rendered edition and the card JSON are the Dotfile item in
+// Scene 7: the API, recorded for real (demo/tapes/api.tape: uvicorn on port 8765, curl POST + GET); the rendered edition and the card JSON are the Dotfile item in
 // demo/data/offline_edition.md / offline_edition.json.
 import React from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { C, MONO, SANS } from "../theme";
 import { Cue, enter } from "../timing";
-import { Kicker, Label, Marked, Panel, Terminal, typedEnd, Window } from "../ui";
+import { Kicker, Label, Marked, Panel, Recording, Window } from "../ui";
 
-const POST_OUT = [
-  "{",
-  '  "edition_id": "20261210T090000Z-offline",',
-  '  "mode": "offline",',
-  '  "run_stats": {',
-  '    "duplicates_merged": 0, "items_published": 13,',
-  '    "needs_review": 3, "estimated_cost_usd": 0.0, …',
-  "}",
-];
-const GET_OUT = [
-  "# Startup News Digest — 2026-12-10",
-  "> OFFLINE / FAKE LLM — replayed fixtures, not a live run.",
-  "13 stories: 9 fundraising, 0 talent moves, 4 hiring,",
-  "0 spotlight. 1 needs review.",
-  "## Fundraising",
-  "### Citizens of Soil raises €3.5 million to fuel UK …",
-];
 const CARD = `{
   "headline": "Dotfile raises €11.04 million …",
   "status": "needs_review",
@@ -73,20 +55,15 @@ const RenderedEdition: React.FC<{ flagAt: number }> = ({ flagAt }) => {
 };
 
 export const S7Api: React.FC<{ cue: Cue }> = ({ cue }) => {
-  const post = { text: "curl -X POST 'localhost:8765/editions/generate?offline=true'", at: 8 };
-  const get = { text: "curl 'localhost:8765/editions/latest?format=md'", at: cue(2) };
-  const renderedAt = typedEnd(get) + 12;
+  const renderedAt = cue(2) + 75; // the GET output is on screen by then
   const jsonAt = cue(4);
   const statusAt = cue(4, "status");
   const checksAt = cue(4, "check results");
   return (
     <AbsoluteFill>
       <Kicker n={7} title="Output and API" />
-      <Terminal fontSize={19} title="POST /editions/generate · response trimmed"
-        style={{ left: 120, top: 190, width: 940, height: 330 }}
-        lines={[{ ...post, typed: true }, ...POST_OUT.map((text) => ({ text, at: typedEnd(post) + 10 }))]} />
-      <Terminal fontSize={19} title="GET /editions/latest" style={{ left: 120, top: 550, width: 940, height: 330 }}
-        lines={[{ ...get, typed: true }, ...GET_OUT.map((text) => ({ text, at: typedEnd(get) + 8 }))]} />
+      <Recording clip="api" title="bash · uvicorn newsdigest.api:app on :8765"
+        style={{ left: 120, top: 190, width: 940, height: 690 }} />
 
       <Window from={renderedAt} to={jsonAt - 10}>
         <Panel style={{ left: 1100, top: 190, width: 700, height: 690, boxSizing: "border-box" }}>

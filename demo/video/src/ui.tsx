@@ -1,6 +1,6 @@
 // Small building blocks shared by the scenes: entrances, headings, captions, terminal, highlights.
 import React from "react";
-import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import { AbsoluteFill, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { C, MONO, SANS } from "./theme";
 import { enter, Voice } from "./timing";
 
@@ -196,70 +196,26 @@ export const Marked: React.FC<{ text: string; marks: Highlight[] }> = ({ text, m
   return <>{parts}</>;
 };
 
-export type TermLine = { text: string; at: number; typed?: boolean; hiAt?: number; dim?: boolean };
-
-// A dark terminal. Typed lines appear letter by letter; output lines appear whole, like a real run.
-export const Terminal: React.FC<{
-  lines: TermLine[];
-  style?: React.CSSProperties;
-  fontSize?: number;
-  title?: string;
-}> = ({ lines, style, fontSize = 22, title = "zsh" }) => {
-  const f = useCurrentFrame();
-  return (
-    <div
-      style={{
-        position: "absolute",
-        background: C.term,
-        borderRadius: 14,
-        overflow: "hidden",
-        ...style,
-      }}
-    >
-      <div
-        style={{
-          height: 40,
-          display: "flex",
-          alignItems: "center",
-          gap: 9,
-          padding: "0 18px",
-          borderBottom: "1px solid #34322E",
-        }}
-      >
-        {["#5A5751", "#5A5751", "#5A5751"].map((c, i) => (
-          <div key={i} style={{ width: 13, height: 13, borderRadius: 7, background: c }} />
-        ))}
-        <div style={{ fontFamily: MONO, fontSize: 19, color: C.termDim, marginLeft: 12 }}>{title}</div>
-      </div>
-      <div style={{ padding: "18px 24px", fontFamily: MONO, fontSize, lineHeight: 1.5 }}>
-        {lines.map((line, i) => {
-          if (f < line.at) return null;
-          const shown = line.typed
-            ? line.text.slice(0, Math.floor((f - line.at) * 1.6))
-            : line.text;
-          const hi = line.hiAt !== undefined ? enter(f, line.hiAt, 10) : 0;
-          return (
-            <div
-              key={i}
-              style={{
-                whiteSpace: "pre",
-                color: line.typed ? C.termText : line.dim ? C.termDim : C.termText,
-                background: `rgba(157, 192, 227, ${0.16 * hi})`,
-                boxShadow: hi > 0 ? `inset ${4 * hi}px 0 0 ${C.termHi}` : undefined,
-                margin: "0 -24px",
-                padding: "0 24px",
-              }}
-            >
-              {line.typed ? <span style={{ color: C.termHi }}>$ </span> : null}
-              {shown}
-            </div>
-          );
-        })}
-      </div>
+// A real terminal recording (demo/tapes/*.tape, filmed by VHS while the commands ran) in the same window frame.
+export const Recording: React.FC<{ clip: string; from?: number; title: string; style: React.CSSProperties }> = ({
+  clip,
+  from = 0,
+  title,
+  style,
+}) => (
+  <div style={{ position: "absolute", background: C.term, borderRadius: 14, overflow: "hidden", ...style }}>
+    <div style={{ height: 40, display: "flex", alignItems: "center", gap: 9, padding: "0 18px",
+      borderBottom: "1px solid #34322E" }}>
+      {[0, 1, 2].map((i) => (
+        <div key={i} style={{ width: 13, height: 13, borderRadius: 7, background: "#5A5751" }} />
+      ))}
+      <div style={{ fontFamily: MONO, fontSize: 19, color: C.termDim, marginLeft: 12 }}>{title}</div>
+      <div style={{ marginLeft: "auto", fontFamily: MONO, fontSize: 17, color: C.termHi }}>● recorded run</div>
     </div>
-  );
-};
-
-// Frame when a typed command finishes (same speed as Terminal).
-export const typedEnd = (line: { text: string; at: number }): number =>
-  line.at + Math.ceil(line.text.length / 1.6);
+    <div style={{ position: "relative", width: "100%", height: "calc(100% - 40px)" }}>
+      <Sequence from={from} layout="none">
+        <OffthreadVideo src={staticFile(`clips/${clip}.mp4`)} muted style={{ display: "block" }} />
+      </Sequence>
+    </div>
+  </div>
+);
